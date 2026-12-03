@@ -1,14 +1,17 @@
 ---
-description: Resolve o desafio de CTF registrado em STATE/SCOPE.md — loop rápido de hipótese/PoC/flag, sem o overhead de escopo multi-ativo.
+description: Resolve o desafio de CTF registrado em STATE/SCOPE.md — hipóteses priorizadas com retomada após falhas.
 agent: ctf-solver
 ---
 
-Confirme que `STATE/SCOPE.md` tem o modo `ctf` preenchido (categoria,
-arquivos/conexão, formato da flag). Se não, rode `/bb-ctf-init` primeiro.
-Rode o loop descrito no seu próprio prompt até achar a flag ou esgotar o
-checklist da categoria sem sucesso — nesse segundo caso, pare e me diga
-exatamente o que foi tentado e descartado, em vez de ficar repetindo a
-mesma coisa.
+Use a conversa, anexos, arquivos do projeto e `STATE/SCOPE.md` como contexto.
+Se já foi fornecido um alvo ou arquivo, não peça novamente modo, porta, arquivo
+alternativo ou formato da flag. Infira e registre o modo `ctf` se necessário;
+descubra serviços no host exato informado e infira o padrão da flag pelo
+desafio. Chame `ctf-solver`. Priorize hipóteses pelo sinal das evidências e,
+após cada falha, registre o resultado e retome a fila na próxima hipótese mais
+forte. Continue até capturar e verificar a flag ou até testar os itens
+pertinentes de alto sinal; nesse segundo caso, reporte o que foi coberto e o
+que permanece pendente com o motivo. Não pare após uma tentativa sem sucesso.
 
 Foco específico, se eu quiser direcionar (ex. "acho que é um format
 string", opcional): $ARGUMENTS

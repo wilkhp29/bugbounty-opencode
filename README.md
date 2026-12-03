@@ -14,9 +14,9 @@ seguir o prompt.
 ## Novo: um harness, três modos (bug bounty / pentest / CTF)
 
 Em vez de três ferramentas separadas, o mesmo método (escopo → checklist
-mecânico → hipótese particionada em paralelo → verificação cética →
-PoC obrigatório → relatório) agora se adapta pelo campo "Modo da
-campanha" em `STATE/SCOPE.md`:
+mecânico → hipóteses priorizadas → verificação cética → PoC → relatório)
+infere o modo pelo pedido, conversa e arquivos. Não é preciso preencher
+`Modo da campanha` nem iniciar várias skills manualmente:
 
 - **`bug_bounty`** (o que já existia): `recon`/`recon-mobile`/
   `recon-cloud` + `hypothesis` (famílias web/api/mobile/cloud) +
@@ -37,8 +37,11 @@ campanha" em `STATE/SCOPE.md`:
   de esquema fraco), web (reaproveita as famílias normais) e
   forensics/stego. O "finding" aqui é a flag capturada, e o PoC **é** o
   exploit/script que a gera — mesma disciplina de reprodução do zero e
-  estabilidade, só que sem CVSS/severidade (não fazem sentido em CTF).
-  Comandos: `/bb-ctf-init` (registra o desafio) e `/bb-ctf-solve` (resolve).
+  estabilidade, só que sem CVSS/severidade. Se uma hipótese falhar, o agente
+  registra o resultado e tenta a próxima hipótese priorizada. Informe o alvo
+  ou anexe o desafio em linguagem natural; o formato da flag é descoberto
+  durante a análise. `/bb-ctf-init` e `/bb-ctf-solve` seguem disponíveis como
+  comandos opcionais.
 
 ## Novo: ciclo automático de ponta a ponta
 

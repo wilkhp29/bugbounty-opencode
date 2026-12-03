@@ -1,16 +1,18 @@
 ---
-description: Registra um desafio de CTF em STATE/SCOPE.md (categoria, arquivos/conexão, formato da flag) antes de rodar /bb-ctf-solve.
+description: Registra um desafio de CTF; se o pedido for resolvê-lo, segue automaticamente para investigação.
 agent: ctf-solver
 ---
 
-Registre em `STATE/SCOPE.md`, seção "Modo da campanha": `Modo: ctf`,
-categoria do desafio, arquivos/conexão fornecidos (host:porta se for
-remoto, caminho do arquivo se for local) e o formato esperado da flag
-(ex. `flag{...}`). Pergunte o que faltar em vez de adivinhar.
+Leia a conversa e anexos. Infira CTF e categoria pelo contexto; não peça ao
+usuário para informar o modo. Registre em `STATE/SCOPE.md` o alvo e os dados
+já disponíveis. O formato da flag é opcional e deve ser descoberto no desafio.
+Não pergunte por serviços/arquivos alternativos antes de examinar o alvo
+fornecido.
 
-Dados fornecidos pelo usuário (se vazio, pergunte um a um):
+Dados fornecidos pelo usuário (use a conversa e anexos; pergunte apenas uma
+vez, em uma pergunta agrupada, se não existir nenhum alvo ou artefato):
 
 $ARGUMENTS
 
-Não comece a resolver nesta mesma chamada — só confirme o registro e
-pergunte se quero rodar `/bb-ctf-solve` em seguida.
+Se o pedido original for resolver o desafio, registre o contexto e continue
+imediatamente chamando `ctf-solver`; não exija uma segunda chamada.

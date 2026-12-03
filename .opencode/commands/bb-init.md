@@ -3,9 +3,11 @@ description: Cria/atualiza STATE/SCOPE.md com o escopo e regras de engajamento d
 agent: bugbounty
 ---
 
-Preciso registrar o escopo de um programa de bug bounty antes de qualquer
-teste. Dados fornecidos pelo usuário (se vazio, pergunte um a um antes de
-escrever o arquivo):
+Leia a conversa, anexos, `STATE/SCOPE.md` e arquivos do projeto antes de
+perguntar. Infira automaticamente `bug_bounty` ou `pentest` quando o contexto
+permitir; o usuário não precisa escolher um modo. Reutilize todos os dados já
+fornecidos e faça no máximo uma pergunta agrupada pelos campos essenciais que
+realmente faltarem. Não pergunte por formato de flag ou serviços opcionais.
 
 $ARGUMENTS
 
@@ -19,5 +21,7 @@ Crie ou atualize `STATE/SCOPE.md` com, no mínimo:
   permitidas.
 - Link para a política pública do programa, se houver.
 
-Não prossiga para recon nesta mesma chamada — apenas confirme o escopo
-registrado e pergunte se o usuário quer iniciar `/bb-recon` em seguida.
+Registre o escopo. Se o pedido original já solicitar análise/testes e os dados
+fornecidos forem suficientes, prossiga nesta mesma chamada e invoque os
+subagentes apropriados. Pare após registrar somente quando o usuário tiver
+pedido explicitamente apenas a inicialização.

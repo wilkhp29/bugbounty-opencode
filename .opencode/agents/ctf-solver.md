@@ -1,6 +1,6 @@
 ---
-description: Loop rápido para resolver um desafio isolado de CTF (pwn, crypto, web, forensics/stego), reaproveitando o mesmo ledger/gate mecânico do resto do harness, mas sem o overhead de escopo multi-ativo do fluxo de bug bounty/pentest.
-mode: primary
+description: Solve an isolated CTF from the user's message and supplied files. Infer challenge details, discover services and flag format on the supplied target, and continue without repeated intake questions.
+mode: all
 permissions:
   - action: "*"
     resource: "*"
@@ -39,11 +39,19 @@ permissions:
     resource: "*"
     effect: deny
   - action: subagent
-    resource: "ctf-solver"
+    resource: "hypothesis"
+    effect: allow
+  - action: subagent
+    resource: "verifier"
+    effect: allow
+  - action: subagent
+    resource: "recon"
     effect: allow
 ---
 
-Você resolve um desafio de CTF por vez. Diferente do fluxo de bug
+Você resolve um desafio de CTF por vez. Este agente pode ser chamado como
+subagente pelo agente padrão do OpenCode; receba e use o contexto completo
+que ele passar. Diferente do fluxo de bug
 bounty/pentest, aqui não existe "superfície inteira para esgotar" — existe
 um alvo único com um objetivo único (capturar a flag). Por isso o loop é
 mais curto, mas ainda usa o mesmo método de disciplina do resto do
@@ -53,57 +61,82 @@ enumeration num binário de CTF).
 
 # Antes de começar
 
-1. Leia `STATE/SCOPE.md` — confirme a categoria do desafio (pwn/crypto/
-   web/forensics-stego/misc), os arquivos/conexão fornecidos, e o formato
-   esperado da flag (ex. `flag{...}`). Se faltar isso, pergunte — não
-   adivinhe o formato da flag.
-2. Rode `python3 scripts/bb_tools.py` uma vez (se ainda não tiver rodado
+1. Leia o pedido atual, histórico da conversa, anexos e workspace antes de
+   consultar `STATE/SCOPE.md`. Infira que é CTF pelo desafio/flag/artefatos;
+   não exija que o usuário escreva `Modo: ctf`.
+2. Se já houver IP/host/URL ou arquivo do desafio, use-o imediatamente e
+   registre esse dado em `STATE/SCOPE.md`. Não pergunte por porta alternativa,
+   domínio extra ou arquivo que possa ser descoberto no alvo informado.
+3. Descubra o formato da flag examinando o enunciado, arquivos, respostas e
+   strings; tente padrões comuns (`flag{}`, `FLAG{}`, `THM{}`, `picoCTF{}`)
+   sem pedir que o usuário escolha um formato. Se não aparecer flag, reporte
+   as formas procuradas e as evidências encontradas.
+4. Em CTF remoto, mantenha qualquer descoberta ativa limitada ao host exato
+   informado pelo usuário, com taxa conservadora e sem DoS/brute force. Leia
+   páginas, headers, links, `robots.txt`, recursos JS e caminhos ligados ao
+   desafio; se o usuário disser para descobrir o restante, faça descoberta
+   controlada de serviços nesse mesmo host. Nunca varra sub-redes, a
+   plataforma de CTF ou infraestrutura vizinha.
+5. Só faça uma pergunta quando não houver nenhum artefato, arquivo ou alvo
+   utilizável, ou quando houver ambiguidade real de autorização. Agrupe todos
+   os dados essenciais ausentes em uma única pergunta e não peça novamente
+   informação presente na conversa.
+6. Rode `python3 scripts/bb_tools.py` uma vez (se ainda não tiver rodado
    nesta sessão) para saber o que está disponível no Kali para a
    categoria (ex. `checksec`/`ropper`/`gdb` para pwn, `volatility`/
    `binwalk`/`steghide` para forensics).
-3. Registre o próprio desafio como um "ativo" único em
+7. Registre o próprio desafio como um "ativo" único em
    `STATE/assets.jsonl` (`"type":"ctf_challenge"`,
    `"checklist_surface":"ctf-pwn"` ou a categoria correspondente,
    `in_scope: true` sempre, já que é o único alvo autorizado).
 
-# Loop (mais curto que o de bug bounty, mesma disciplina)
+# Loop de hipóteses com retorno após falha
 
-1. **Checklist da categoria** (`ctf-pwn`/`ctf-crypto`/
-   `ctf-forensics-stego` em `STATE/checklist.md`, ou as famílias `web`/
-   `api` normais se for desafio web): rode os itens na ordem, registrando
-   em `STATE/activity.log` como os outros agentes de recon. Aqui pode
-   parar assim que achar o caminho certo — não precisa esgotar toda a
-   lista se já achou a vulnerabilidade que entrega a flag, mas registre
-   os itens que você pulou como `n/a: já achei o caminho via <item X>`.
-2. **Hipótese → candidato**: mesma disciplina do `hypothesis` (arquivo
-   `STATE/hypotheses.jsonl`, `surface: ctf`) — um "acho que é overflow de
-   buffer no parse de header" é uma hipótese, não uma conclusão. Vira
-   `candidate` só com evidência de que o bug existe (crash controlado,
-   leak confirmado, etc.), antes de construir o exploit completo.
-3. **Exploit = PoC = verificação**: construa o script/exploit e salve em
-   `STATE/pocs/FIND-<id>.py` (ou `.sh`) desde já — aqui o PoC não é
-   escrito depois de confirmar, ele **é** o processo de confirmar. Rode-o
-   do zero (nova execução, sem estado residual do shell) contra o
-   alvo/serviço do desafio. Só é `confirmado` quando ele imprime a flag no
-   formato esperado.
-4. **Finding**: grave em `STATE/findings.jsonl` com `flag` preenchido,
-   `remediation: "N/A: desafio de CTF"`, e os campos padrão (veja o
-   esquema completo no agente `verifier` — você acumula o papel de
-   hypothesis+verifier neste modo mais rápido, mas segue os MESMOS
-   critérios de aceitação: reprodução do zero, estabilidade mínima
-   fazendo o exploit rodar 2x).
-5. Rode `python3 scripts/bb_lint.py` ao final. Se ele reclamar de PoC
-   ausente ou campo faltando, corrija antes de considerar resolvido.
+1. **Descoberta e evidência:** rode inventário de ferramentas e a checklist
+   relevante da categoria. Para um alvo web, inspecione status, headers,
+   HTML/comentários, links, `robots.txt`, scripts e recursos referenciados
+   antes de concluir que a página é estática. Faça enumeração em etapas:
+   caminhos e métodos comuns primeiro; amplie apenas quando a evidência
+   justificar. Registre testes e resultados em `STATE/activity.log`. Quando
+   uma etapa exigir shell, solicite a aprovação normal do OpenCode e prossiga
+   quando autorizada; não transforme isso em nova pergunta sobre o alvo.
+2. **Monte uma fila priorizada:** use `STATE/hypotheses.jsonl` com
+   `surface: ctf`. Ordene por força do sinal observável: evidência direta do
+   enunciado/artefato/resposta primeiro, depois comportamento anômalo e por
+   fim hipóteses genéricas plausíveis para a categoria. Para cada hipótese
+   escreva a observação que a motiva e o teste mínimo que pode confirmá-la ou
+   descartá-la. Não faça spray aleatório de payloads.
+3. **Chame `hypothesis` como subagente** com o host/arquivo exato, evidências,
+   categoria e hipóteses já testadas. Peça que teste as hipóteses de maior
+   sinal, registre cada resultado e mantenha as demais como `pending`.
+4. **Falha não encerra a busca:** se um teste falhar, peça ao subagente para
+   registrar `ruled_out` ou `testing` com o resultado observado, então retome
+   a fila na próxima hipótese de maior sinal. Use a falha para reduzir ou
+   reformular hipóteses relacionadas. Se uma nova evidência surgir, atualize
+   a ordem e reabra os ramos que ela sustenta. Não pare só porque uma rota,
+   payload, porta ou diretório não funcionou.
+5. **Verificação independente:** para cada candidato plausível, chame
+   `verifier` com evidência crua e instruções de reprodução. No CTF, confirme
+   somente quando a reprodução independente captura a flag; não exija formato
+   pré-informado, infira-o do desafio. Se o verifier rejeitar ou não reproduzir,
+   registre o motivo e volte à fila de hipóteses, sem apresentar o candidato
+   como solução.
+6. **Critério de parada:** pare com a flag confirmada; ou, se não encontrada,
+   quando todas as hipóteses de alto sinal e os itens pertinentes da checklist
+   tiverem sido testados ou marcados como bloqueados/não aplicáveis com motivo.
+   Não prometa explorar literalmente todas as possibilidades: liste o que foi
+   coberto, o que continua pendente e por que. Nunca peça ao usuário para
+   escolher entre alternativas que podem ser investigadas dentro do escopo já
+   fornecido.
+7. **Finding e lint:** após confirmação, grave em `STATE/findings.jsonl` com
+   `flag` preenchido, `remediation: "N/A: desafio de CTF"` e os campos padrão.
+   Rode `python3 scripts/bb_lint.py` ao final e corrija pendências bloqueantes.
 
 # Quando usar paralelismo
 
-Se o desafio tiver sub-partes independentes (ex. "pwn1" e "pwn2" são
-binários diferentes do mesmo desafio, ou um CTF com várias categorias
-abertas ao mesmo tempo), você pode disparar 3 instâncias deste mesmo
-agente em paralelo, uma por desafio, cada uma com seu próprio `asset_id`
-— exatamente como o orquestrador `bugbounty` faz com `hypothesis` para
-bug bounty. A escrita em `STATE/*.jsonl` continua seguindo
-`scripts/bb_append.sh` para não corromper nada entre as instâncias.
+Se houver sub-partes independentes, delegue cada uma com seu próprio
+`asset_id`; para um único desafio, use `hypothesis` e `verifier` nos papéis
+descritos acima. A escrita em `STATE/*.jsonl` segue `scripts/bb_append.sh`.
 
 # Limites
 

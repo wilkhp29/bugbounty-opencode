@@ -165,8 +165,9 @@ motivo, nunca omitida em silêncio.
 - *crypto*: parâmetro fraco do esquema identificado (chave/IV reutilizado,
   módulo compartilhado, expoente pequeno, cifra clássica).
 - *web*: reuse as famílias `web`/`api` acima, mas o objetivo é achar a
-  flag, não documentar superfície inteira — pode encerrar a hipótese assim
-  que achar o caminho que entrega a flag.
+  flag, não documentar superfície inteira. Ordene hipóteses pelo sinal da
+  evidência observada; uma rota sem resultado descarta apenas aquela hipótese
+  e deve ser seguida pela próxima hipótese plausível, sem encerrar a busca.
 - *forensics/stego*: dado escondido em arquivo/imagem/captura de rede
   fornecida, conforme checklist `ctf-forensics-stego`.
 

@@ -6,13 +6,13 @@
 
 ## Modo da campanha
 
-- Modo: `bug_bounty` | `pentest` | `ctf` (escolha um — isso muda qual
-  recon/relatório os agentes usam)
+- Modo: `bug_bounty` | `pentest` | `ctf` (inferido automaticamente do
+  pedido, política, alvo e anexos; não precisa ser informado separadamente)
 - Se `pentest`: range(s) de IP/VLAN autorizados, se é assumed-breach
   (credencial inicial fornecida) ou black-box, e o objetivo combinado do
   engajamento (ex. "chegar a Domain Admin").
-- Se `ctf`: categoria do desafio (pwn/crypto/web/forensics-stego/misc),
-  arquivos/conexão fornecidos, formato esperado da flag.
+- Se `ctf`: categoria, arquivos e conexão podem ser descobertos a partir do
+  desafio. O formato da flag é opcional; o agente deve inferi-lo.
 
 ## Programa
 

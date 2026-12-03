@@ -80,11 +80,12 @@ Para cada item em `STATE/candidates.jsonl` com `status: awaiting_verification`:
    quebrada (ex.: hash de Kerberoasting) basta rodar o PoC de quebra
    offline — não é necessário logar em produção repetidamente para
    "ter certeza".
-8. **CTF (`surface: ctf`)**: a verificação é simplesmente rodar o
-   exploit/script até ele imprimir a flag no formato esperado (confira
-   `STATE/SCOPE.md` para o formato, ex. `flag{...}`). Sem flag impressa,
-   não é `confirmado` — está "quase lá" (`testing`), não candidato a
-   finding.
+8. **CTF (`surface: ctf`)**: infira formatos de flag pelo enunciado,
+   arquivos e saída (por exemplo `flag{...}`, `THM{...}`, `picoCTF{...}`);
+   não peça ao usuário para escolher o padrão. Reproduza o exploit/script do
+   zero. Sem flag capturada, rejeite ou mantenha em `testing` com o motivo e
+   retorne o controle ao `ctf-solver` para que ele tente a próxima hipótese;
+   não trate uma rota sem flag como conclusão do desafio.
 9. **Checagem cruzada de superfície** (específico deste pipeline
    multi-superfície): se o candidato veio do `recon-mobile` ou
    `recon-cloud`, confirme que o `asset_id` referenciado também está
