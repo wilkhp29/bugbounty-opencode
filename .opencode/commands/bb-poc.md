@@ -1,7 +1,10 @@
 ---
 description: Re-executa o PoC de um finding confirmado para retestar se a falha ainda existe (ex. depois de uma correção reportada pelo programa).
-agent: bugbounty
+agent: dany
 ---
+Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execução atual. Todas as referências `STATE/...` neste comando são relativas ao `workspace_root` desse programa, nunca ao `STATE/` compartilhado na raiz do repositório. Para retomar, reutilize o `run_id` em `SCOPE.md`; para uma execução paralela, escolha outro `run_id`. Se ainda não houver workspace, solicite à Dany que crie o slug/run_id e passe o caminho exato ao agente delegado.
+
+
 
 Encontre em `STATE/findings.jsonl` o finding indicado (por ID ou por
 descrição curta) e localize o arquivo em `poc_path`

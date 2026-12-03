@@ -1,7 +1,10 @@
 ---
 description: Roda o ciclo de reconhecimento exaustivo (web/API/infra) até esgotar novos ativos, usando o checklist mecânico.
-agent: bugbounty
+agent: dany
 ---
+Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execução atual. Todas as referências `STATE/...` neste comando são relativas ao `workspace_root` desse programa, nunca ao `STATE/` compartilhado na raiz do repositório. Para retomar, reutilize o `run_id` em `SCOPE.md`; para uma execução paralela, escolha outro `run_id`. Se ainda não houver workspace, solicite à Dany que crie o slug/run_id e passe o caminho exato ao agente delegado.
+
+
 
 Confira `STATE/SCOPE.md`. Se existir e estiver preenchido, delegue ao
 subagente `recon` o reconhecimento de superfície web/API/infra, seguindo a

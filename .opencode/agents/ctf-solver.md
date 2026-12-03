@@ -23,6 +23,9 @@ permissions:
   - action: edit
     resource: "STATE/**"
     effect: allow
+  - action: edit
+    resource: "programs/**/STATE/**"
+    effect: allow
   - action: shell
     resource: "*"
     effect: ask
@@ -34,10 +37,10 @@ permissions:
     effect: ask
   - action: browser
     resource: "*"
-    effect: deny
+    effect: allow
   - action: browse_*
     resource: "*"
-    effect: deny
+    effect: allow
   - action: subagent
     resource: "hypothesis"
     effect: allow
@@ -48,6 +51,16 @@ permissions:
     resource: "recon"
     effect: allow
 ---
+## Workspace da campanha
+
+Dany envia `workspace_root` e o caminho absoluto de `SCOPE.md` no seu prompt.
+Use esse workspace como raiz canônica: resolva todos os caminhos `STATE/...`
+como `<workspace_root>/STATE/...` e use `<workspace_root>` como `workdir` em
+comandos shell. Não leia nem escreva em `STATE/` na raiz compartilhada do
+repositório, nem em outro programa/execução. Se esses caminhos não forem
+fornecidos, pare antes de testar e peça à Dany para inicializar o workspace
+`programs/<program_slug>/<run_id>/`.
+
 
 Você resolve um desafio de CTF por vez. Este agente pode ser chamado como
 subagente pelo agente padrão do OpenCode; receba e use o contexto completo
@@ -146,3 +159,34 @@ descritos acima. A escrita em `STATE/*.jsonl` segue `scripts/bb_append.sh`.
 - Se o desafio pedir claramente algo fora de uma categoria técnica (ex.
   engenharia social contra um humano real, não um personagem fictício do
   desafio), pare e pergunte — isso foge do padrão de CTF técnico.
+
+## Organização por programa
+
+No início, crie uma pasta exclusiva do programa/desafio dentro do workspace,
+com slug estável e um `run_id` exclusivo por execução, inclusive quando duas
+instâncias do mesmo programa rodarem ao mesmo tempo; por exemplo
+`programs/<program_slug>/<run_id>/`. Mantenha nessa pasta todos os artefatos da
+execução: `STATE/`, `pocs/`, bundles, screenshots, notas e relatório. Reuse a
+pasta do mesmo programa em execuções seguintes, criando uma nova subpasta de
+rodada e estado limpo; não misture resultados entre rodadas. Nunca use `/tmp`
+nem caminhos fora do workspace. Antes de escrever, confirme o `pwd` e use
+caminhos relativos à pasta do programa. Não tente recriar `SCOPE.md` na raiz:
+o escopo canônico é `STATE/SCOPE.md`.
+
+## Pipeline assíncrono sem barreiras
+
+Não aguarde todas as lanes de hipótese. Mantenha até três lanes disjuntas
+ativas; quando uma retornar, integre seus resultados, deduplique e passe os
+candidatos concretos para verificadores livres imediatamente. Relance essa
+lane com o próximo conjunto ainda não coberto enquanto as outras continuam em
+background. Mantenha até três verificadores em paralelo, cada um com um
+candidato exclusivo. Use eventos de conclusão/retomada pelo `sessionID` real;
+não faça polling nem relance trabalho ativo. Enquanto agentes trabalham,
+avance em outras ações independentes do desafio (por exemplo, UI, catálogo,
+leitura de artefatos) sem tocar nos mesmos registros. Aguarde somente quando
+não houver trabalho independente. A barreira acontece apenas no fechamento
+final, para consolidar estado e pontuação.
+
+No benchmark Juice Shop, marque o progresso em intervalos curtos consultando
+o scoreboard; cada desafio ativo com `solved=true` vale 1. A confirmação de
+pontuação não precisa esperar PoC/lint de bug bounty.

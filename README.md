@@ -99,12 +99,29 @@ mesmo que não esteja catalogada.
 | `/bb-status` = o agente resume de cabeça | `/bb-status` e `/bb-lint` rodam o script e mostram o veredito objetivo |
 | Finding confirmado sem forma fácil de retestar | Todo finding exige um **PoC reexecutável** em `STATE/pocs/FIND-<id>.<ext>` (`poc_path` obrigatório e o script confere que o arquivo existe de verdade); `/bb-poc` reexecuta para retestar depois de uma correção |
 
+## Workspaces de campanha isolados
+
+Não use o `STATE/` da raiz do pacote como estado compartilhado de campanha.
+Dany cria um diretório por programa e por execução, por exemplo
+`programs/acme/2026-12-03T1814Z/STATE/SCOPE.md`. Cada execução simultânea
+(inclusive duas do mesmo programa) recebe um `run_id` próprio. Todos os JSONL,
+PoCs, arquivos temporários e relatórios ficam nesse mesmo diretório. A Dany
+passa o caminho exato aos subagentes, e esses agentes não podem recorrer ao
+`STATE/` global quando o caminho estiver ausente.
+
+## Recon direto
+
+Dany inicia pelo escopo e recon dos ativos explicitamente autorizados; não
+não chama buscadores e não amplia o escopo por links
+externos. A análise de bundles, source maps e arquivos locais continua como
+fonte de hipóteses, sujeitas a verificação independente.
+
 ## Estrutura
 
 ```
 .opencode/
   agents/
-    bugbounty.md      # orquestrador: roteia por superfície/modo, usa bb_lint.py como gate
+    dany.md           # agente principal: infere o modo a partir do alvo e objetivo; orquestra: roteia por superfície/modo, usa bb_lint.py como gate
     recon.md           # subagente: web/API/infra
     recon-mobile.md    # subagente: engenharia reversa estática de apps (APK/IPA)
     recon-cloud.md     # subagente: exposição de infraestrutura cloud
@@ -113,6 +130,7 @@ mesmo que não esteja catalogada.
     verifier.md        # subagente: cético, só ele promove a "confirmado", gera PoC
     reporter.md        # subagente: só lê findings confirmados, formato por modo
     ctf-solver.md      # agente primário do modo CTF: loop curto, exploit = PoC = flag
+  skills/
   commands/
     bb-init.md          # /bb-init       -> registra escopo
     bb-recon.md          # /bb-recon      -> recon web/API até esgotar checklist
@@ -167,7 +185,7 @@ STATE/
    /bb-verify
    /bb-report
    ```
-   Ou peça ao agente `bugbounty` para orquestrar tudo de uma vez: "rode o
+   Ou peça ao agente `dany` para orquestrar tudo de uma vez: "rode o
    ciclo completo para este escopo".
 4. A qualquer momento, `/bb-lint` (ou `/bb-status`) mostra o veredito
    mecânico: o que está pendente, de verdade, sem depender do agente se
@@ -272,3 +290,23 @@ um projeto que contenha esses diretórios. O agente `/bb-plan` e a skill
 `bugbounty-workflow` foram mantidos da instalação anterior.
 
 Consulte `PERFORMANCE_ASSESSMENT.md` para a avaliação qualitativa desta versão.
+
+## Scorecard OWASP Juice Shop
+
+Para baterias Juice Shop, use `python3 scripts/bb_juice_scoreboard.py --target http://127.0.0.1:<porta>` para ler o catálogo e o progresso oficial. O script só aceita loopback, não segue redirects e não altera estado. A nota é desafios ativos resolvidos / desafios ativos; não é a pontuação de findings nem a saída do linter de bug bounty. `--hints` inclui dicas do próprio laboratório. Mantenha a divisão do pool: três agentes levantam hipóteses em faixas disjuntas e três verificadores reproduzem/confirmam candidatos.
+
+## Memória RAG local em Rust
+
+O componente opcional `rag/` usa ChromaDB para vetores e Ollama local para embeddings. Instruções de instalação, esquema seguro de ingestão e comandos estão em [rag/README.md](rag/README.md). Dany consulta memória por programa antes de gerar hipóteses e só ingere resultados terminais do verifier após remover dados sensíveis.
+
+## CI do GitHub para a RAG
+
+O workflow `.github/workflows/ci.yml` executa `cargo check`, os testes Rust e o teste integrado contra serviços ChromaDB/Ollama descartáveis em cada PR e push para `main`. O teste verifica recuperação por paráfrase, persistência entre processos, isolamento por programa e rejeição de registros com segredos. Após um push bem-sucedido em `main`, o workflow publica o binário Rust como artifact temporário do GitHub Actions (14 dias); não faz deploy automático de dados ou serviços.
+
+Para reproduzir o teste integrado localmente após iniciar ChromaDB e Ollama:
+
+```sh
+cargo test --locked --manifest-path rag/Cargo.toml
+cargo build --locked --release --manifest-path rag/Cargo.toml
+python3 scripts/test_rag_ci.py
+```

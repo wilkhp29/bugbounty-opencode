@@ -2,6 +2,9 @@
 description: Mapeia quais ferramentas de segurança estão disponíveis no sistema (Kali ou outro) e salva em STATE/tools.md para os agentes consultarem.
 subagent: false
 ---
+Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execução atual. Todas as referências `STATE/...` neste comando são relativas ao `workspace_root` desse programa, nunca ao `STATE/` compartilhado na raiz do repositório. Para retomar, reutilize o `run_id` em `SCOPE.md`; para uma execução paralela, escolha outro `run_id`. Se ainda não houver workspace, solicite à Dany que crie o slug/run_id e passe o caminho exato ao agente delegado.
+
+
 
 Rode no terminal:
 

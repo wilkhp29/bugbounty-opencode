@@ -1,40 +1,48 @@
 #!/usr/bin/env bash
-# Append atômico e seguro para concorrência em arquivos JSONL compartilhados.
-#
-# Uso: scripts/bb_append.sh STATE/hypotheses.jsonl '{"id":"HYPO-1", ...}'
-#
-# Por que isso existe: quando 3 subagents rodam em paralelo (ex. 3 instâncias
-# do agente `hypothesis` testando hipóteses diferentes ao mesmo tempo), todos
-# podem tentar escrever no mesmo arquivo .jsonl no mesmo instante. Um `echo
-# "..." >> arquivo` direto de dois processos ao mesmo tempo PODE intercalar
-# bytes e corromper uma linha JSON. Este script usa `flock` (lock de arquivo
-# no nível do kernel) para garantir que cada append aconteça por inteiro,
-# um de cada vez — mesmo com múltiplos agentes escrevendo ao mesmo tempo.
-#
-# Modelo de dados: NUNCA reescreva um arquivo .jsonl para "atualizar" um
-# registro existente. Para atualizar o estado de um ativo/hipótese/finding,
-# dê APPEND de uma nova linha com o mesmo "id" e os campos atualizados —
-# scripts/bb_lint.py sempre considera a ÚLTIMA linha de cada id como o
-# estado atual (padrão event-sourcing). Isso é o que torna seguro rodar
-# vários agentes em paralelo sem lock de escrita complexo.
-
+# Safely append/merge one JSONL snapshot inside BB_STATE_DIR.
 set -euo pipefail
-
 if [ "$#" -ne 2 ]; then
-  echo "uso: $0 <arquivo.jsonl> '<linha json>'" >&2
+  echo "usage: BB_STATE_DIR=/run/STATE $0 <ledger.jsonl|STATE/ledger.jsonl> '<json>'" >&2
   exit 2
 fi
-
+STATE_DIR="${BB_STATE_DIR:-}"
+if [ -z "$STATE_DIR" ]; then
+  echo "BB_STATE_DIR must point at the current run's STATE directory" >&2
+  exit 2
+fi
+STATE_DIR="$(realpath -m "$STATE_DIR")"
 FILE="$1"
-LINE="$2"
-LOCKDIR="$(dirname "$FILE")/.locks"
-mkdir -p "$LOCKDIR"
-LOCKFILE="$LOCKDIR/$(basename "$FILE").lock"
-
-# Valida que é JSON antes de gravar (evita corromper o arquivo com lixo)
-python3 -c "import json,sys; json.loads(sys.argv[1])" "$LINE"
-
-(
-  flock -x 200
-  echo "$LINE" >> "$FILE"
-) 200>"$LOCKFILE"
+case "$FILE" in
+  STATE/*) FILE="${FILE#STATE/}" ;;
+esac
+case "$FILE" in
+  */*|..|../*) echo "pass only a ledger filename inside STATE/" >&2; exit 2 ;;
+esac
+case "$FILE" in
+  *.jsonl) ;;
+  *) echo "ledger must end in .jsonl" >&2; exit 2 ;;
+esac
+mkdir -p "$STATE_DIR/.locks"
+exec 9>"$STATE_DIR/.locks/$FILE.lock"
+flock -x 9
+python3 - "$STATE_DIR/$FILE" "$2" <<'PY'
+import json, os, sys
+path, raw = sys.argv[1:]
+patch = json.loads(raw)
+if not isinstance(patch, dict) or not patch.get('id'):
+    raise SystemExit('record must be a JSON object with a non-empty id')
+record = {}
+if os.path.exists(path):
+    with open(path, encoding='utf-8') as stream:
+        for number, line in enumerate(stream, 1):
+            if line.strip():
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise SystemExit(f'{path}:{number}: invalid existing JSONL: {exc}')
+                if row.get('id') == patch['id']:
+                    record.update(row)
+record.update(patch)
+with open(path, 'a', encoding='utf-8') as stream:
+    stream.write(json.dumps(record, ensure_ascii=False) + '\n')
+PY

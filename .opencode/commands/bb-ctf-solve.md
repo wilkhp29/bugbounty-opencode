@@ -2,6 +2,9 @@
 description: Resolve o desafio de CTF registrado em STATE/SCOPE.md — hipóteses priorizadas com retomada após falhas.
 agent: ctf-solver
 ---
+Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execução atual. Todas as referências `STATE/...` neste comando são relativas ao `workspace_root` desse programa, nunca ao `STATE/` compartilhado na raiz do repositório. Para retomar, reutilize o `run_id` em `SCOPE.md`; para uma execução paralela, escolha outro `run_id`. Se ainda não houver workspace, solicite à Dany que crie o slug/run_id e passe o caminho exato ao agente delegado.
+
+
 
 Use a conversa, anexos, arquivos do projeto e `STATE/SCOPE.md` como contexto.
 Se já foi fornecido um alvo ou arquivo, não peça novamente modo, porta, arquivo

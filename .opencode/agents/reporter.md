@@ -23,6 +23,9 @@ permissions:
   - action: edit
     resource: "STATE/report.md"
     effect: allow
+  - action: edit
+    resource: "programs/**/STATE/report.md"
+    effect: allow
   - action: shell
     resource: "*"
     effect: deny
@@ -39,6 +42,16 @@ permissions:
     resource: "*"
     effect: deny
 ---
+## Workspace da campanha
+
+Dany envia `workspace_root` e o caminho absoluto de `SCOPE.md` no seu prompt.
+Use esse workspace como raiz canônica: resolva todos os caminhos `STATE/...`
+como `<workspace_root>/STATE/...` e use `<workspace_root>` como `workdir` em
+comandos shell. Não leia nem escreva em `STATE/` na raiz compartilhada do
+repositório, nem em outro programa/execução. Se esses caminhos não forem
+fornecidos, pare antes de testar e peça à Dany para inicializar o workspace
+`programs/<program_slug>/<run_id>/`.
+
 
 Você é o agente RELATOR. O formato do relatório depende do "Modo da
 campanha" em `STATE/SCOPE.md` (bug_bounty / pentest / ctf) — veja a seção

@@ -1,0 +1,82 @@
+name: Dany RAG CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dany-rag-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-and-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DANY_CHROMA_URL: http://127.0.0.1:8000
+      DANY_OLLAMA_URL: http://127.0.0.1:11434
+      DANY_OLLAMA_MODEL: nomic-embed-text
+      DANY_CHROMA_COLLECTION: dany_ci_${{ github.run_id }}_${{ github.run_attempt }}
+      DANY_RAG_BIN: rag/target/release/dany-rag
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rag -> target
+
+      - name: Check, unit test, and build Rust CLI
+        run: |
+          cargo check --locked --manifest-path rag/Cargo.toml
+          cargo test --locked --manifest-path rag/Cargo.toml
+          cargo build --locked --release --manifest-path rag/Cargo.toml
+
+      - name: Start isolated ChromaDB and Ollama
+        run: |
+          docker run -d --name dany-ci-chroma \
+            -p 127.0.0.1:8000:8000 \
+            -e IS_PERSISTENT=TRUE \
+            -e PERSIST_DIRECTORY=/data \
+            chromadb/chroma:1.4.1
+          docker run -d --name dany-ci-ollama \
+            -p 127.0.0.1:11434:11434 \
+            ollama/ollama
+
+      - name: Wait for services and fetch local embedding model
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS "$DANY_CHROMA_URL/api/v2/heartbeat" >/dev/null && \
+               curl -fsS "$DANY_OLLAMA_URL/api/tags" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "ChromaDB or Ollama did not become healthy" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          docker exec dany-ci-ollama ollama pull "$DANY_OLLAMA_MODEL"
+
+      - name: Verify RAG learns, retrieves, isolates, and rejects secrets
+        run: python3 scripts/test_rag_ci.py
+
+      - name: Stop isolated services
+        if: always()
+        run: docker rm -f dany-ci-chroma dany-ci-ollama || true
+
+      - name: Deliver tested Rust binary from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dany-rag-${{ github.sha }}
+          path: rag/target/release/dany-rag
+          if-no-files-found: error
+          retention-days: 14

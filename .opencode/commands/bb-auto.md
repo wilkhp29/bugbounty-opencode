@@ -1,7 +1,10 @@
 ---
 description: Roda o ciclo inteiro sozinho — tools, recon (web/mobile/cloud conforme escopo), hipóteses em paralelo, verificação com PoC, relatório — parando só quando o gate mecânico ficar limpo ou precisar de uma decisão sua.
-agent: bugbounty
+agent: dany
 ---
+Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execução atual. Todas as referências `STATE/...` neste comando são relativas ao `workspace_root` desse programa, nunca ao `STATE/` compartilhado na raiz do repositório. Para retomar, reutilize o `run_id` em `SCOPE.md`; para uma execução paralela, escolha outro `run_id`. Se ainda não houver workspace, solicite à Dany que crie o slug/run_id e passe o caminho exato ao agente delegado.
+
+
 
 Rode a campanha inteira de ponta a ponta, sem eu precisar digitar cada
 etapa, usando o escopo já registrado em `STATE/SCOPE.md` (se não existir,
@@ -17,14 +20,16 @@ ir mais fundo):
    disponível no ambiente).
 2. Recon: `recon` para web/API, e `recon-mobile`/`recon-cloud` só para o
    que estiver de fato em escopo.
-3. Hipóteses: use uma instância `hypothesis` por rodada, cobrindo o ativo e
-   partições priorizadas em ordem, sem ultrapassar seis candidatos agregados.
-   Leia/deduplique os registros antes da próxima rodada.
+3. Recon e hipóteses: faça o mapa mínimo primeiro e inicie três instâncias `hypothesis` em faixas disjuntas (auth/autorização;
+   injeção/lógica; exposição/configuração) assim que surgirem endpoints; deixe
+   o recon passivo continuar em paralelo. Deduplicate por causa-raiz e limite
+   a fila a seis candidatos únicos.
 4. Verificação: dobre `candidates.jsonl` pelo último estado, deduplique por
-   causa raiz e verifique um candidato por vez. Marque-o `verifying` antes
-   da chamada e guarde o `sessionID`; retome essa sessão em vez de iniciar
-   outra verificação. Só marque `verified` com finding/PoC reproduzido ou
-   `rejected` com o motivo.
+   causa raiz, e reserve até três candidatos distintos por lote. Marque cada
+   um `verifying` antes da chamada, sem sessionID fictício; guarde o ID real
+   retornado e retome a sessão existente. Os três verificadores servem exclusivamente para confirmação e PoC; não os use em recon ou hipóteses. Após cada lote, continue com os
+   próximos candidatos até o orçamento/escopo terminar. Só marque `verified`
+   com finding/PoC reproduzido ou `rejected` com o motivo.
 5. Relatório: só gere automaticamente quando o lint estiver limpo (ou
    quando eu pedir um corte parcial no meio do processo).
 

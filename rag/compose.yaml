@@ -1,0 +1,14 @@
+services:
+  chroma:
+    image: chromadb/chroma:1.4.1
+    container_name: dany-chroma
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - dany_chroma_data:/data
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /data
+    restart: unless-stopped
+volumes:
+  dany_chroma_data:
