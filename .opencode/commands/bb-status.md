@@ -1,12 +1,11 @@
 ---
-description: Mostra um resumo rápido da cobertura atual (ativos, hipóteses pendentes, candidatos, findings confirmados).
+description: Mostra o estado mecânico atual da cobertura (via scripts/bb_lint.py), não uma autoavaliação do agente.
 agent: bugbounty
 subagent: false
 ---
 
-Leia `STATE/assets.md`, `STATE/hypotheses.md`, `STATE/candidates.md` e
-`STATE/findings.md` e me dê um resumo curto: total de ativos (em escopo vs.
-fora de escopo), hipóteses por status (não testado/testando/descartado/
-candidato), candidatos aguardando verificação, e findings confirmados por
-severidade. Aponte explicitamente qualquer pendência que esteja impedindo a
-cobertura de ser considerada completa.
+Rode `python3 scripts/bb_lint.py` e me mostre a saída completa (resumo +
+avisos + bloqueantes). Em seguida, em 2-3 frases, explique o que fazer a
+seguir para resolver os itens bloqueantes mais importantes, priorizando
+findings com campos faltando/estabilidade baixa, depois hipóteses abertas,
+depois checklist de recon pendente.

@@ -1,12 +1,14 @@
 ---
-description: Gera STATE/report.md apenas com findings confirmados, com apêndices de cobertura e itens fora de escopo.
+description: Gera STATE/report.md apenas com findings confirmados (web/API/mobile/cloud), com apêndices de cobertura, fora de escopo e limitações.
 agent: bugbounty
 ---
 
-Delegue ao subagente `reporter` a geração de `STATE/report.md` a partir de
-`STATE/findings.md` (apenas findings confirmados pelo verifier), incluindo
-os apêndices de cobertura (`STATE/hypotheses.md`, `STATE/assets.md`) e fora
-de escopo. Não inclua candidatos não verificados no corpo do relatório.
+Rode `python3 scripts/bb_lint.py` primeiro. Se houver pendência bloqueante,
+avise e pergunte se quero mesmo um relatório parcial (nesse caso, isso vai
+explícito no relatório). Delegue ao subagente `reporter` a geração de
+`STATE/report.md` a partir de `STATE/findings.jsonl`, com os apêndices de
+cobertura (`STATE/checklist.md` x `STATE/assets.jsonl`), fora de escopo e
+limitações. Não inclua candidatos não verificados no corpo do relatório.
 
-Ao terminar, me avise que o relatório está pronto para revisão humana antes
-de qualquer submissão ao programa — não envie nada automaticamente.
+Ao terminar, avise que o relatório está pronto para revisão humana antes de
+qualquer submissão ao programa.

@@ -1,18 +1,4 @@
-# Ativos mapeados
+# Ativos mapeados (gerado por scripts/bb_lint.py a partir de assets.jsonl — não editar à mão)
 
-Preenchido/atualizado pelo agente `recon`. Não editar manualmente sem motivo.
-
-## Em escopo
-
-| Ativo | Tipo | Status (vivo/morto) | Tecnologia | Observações | Fonte da descoberta |
-| --- | --- | --- | --- | --- | --- |
-
-## A verificar (ambíguo quanto ao escopo)
-
-| Ativo | Motivo da dúvida | Fonte |
-| --- | --- | --- |
-
-## Fora de escopo (não testar)
-
-| Ativo | Motivo |
-| --- | --- |
+| ID | Valor | Tipo | Escopo | Status | Checklist | Tech | Fonte |
+| --- | --- | --- | --- | --- | --- | --- | --- |
