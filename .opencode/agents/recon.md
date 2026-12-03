@@ -55,8 +55,13 @@ declarar um ativo "coberto" só com base na própria impressão.
    `recon-mobile`/`recon-cloud` estiverem escrevendo no mesmo arquivo ao
    mesmo tempo). Esquema:
    ```json
-   {"id":"AST-<slug único>","value":"<host/ip/endpoint>","type":"root_domain|subdomain|ip|service|endpoint","in_scope":true,"status":"live|dead|unknown","tech":"...","source":"...","checklist_surface":"web|api","checklist_done":false,"discovered_at":"<ISO timestamp>","notes":""}
+   {"id":"AST-<slug único>","value":"<host/ip/service>","type":"root_domain|subdomain|ip|service","in_scope":true,"status":"live|dead|unknown","tech":"...","source":"...","checklist_surfaces":["web","api"],"checklist_done":false,"discovered_at":"<ISO timestamp>","notes":""}
    ```
+   Rotas, páginas, parâmetros e endpoints de API são superfícies do ativo,
+   não ativos separados. Registre-os em `activity.log`/notas, sem criar
+   dezenas de registros `type: endpoint` e sem marcá-los como checklist
+   concluído. Crie um ativo separado somente para um host/serviço ou limite
+   de autorização distinto.
    Para "atualizar" um ativo já existente (ex. marcar `checklist_done:
    true`), dê append de uma nova linha com o mesmo `id` e os campos
    atualizados — `scripts/bb_lint.py` sempre considera a última linha de
@@ -79,19 +84,20 @@ declarar um ativo "coberto" só com base na própria impressão.
 
 # Checklist mecânico (obrigatório, não opcional)
 
-Siga `STATE/checklist.md`, seções **web** e **api**, para cada ativo
-raiz/subdomínio em escopo. Para cada item do checklist, registre em
+Siga `STATE/checklist.md` para cada superfície aplicável do ativo raiz.
+Se o mesmo serviço oferece web e API, defina
+`"checklist_surfaces":["web","api"]` e cubra ambas. Para cada item do
+checklist, registre em
 `STATE/activity.log` uma linha:
 
 ```
 [<timestamp ISO>] recon | <asset_id> | <item do checklist> | <ran|failed|n/a: motivo> | <ferramenta usada>
 ```
 
-Só marque `"checklist_done": true` no objeto do ativo (reescrevendo a linha
-correspondente em `assets.jsonl` — pode reescrever o arquivo todo para
-atualizar um campo, já que não há escrita concorrente nesse arquivo por
-dois agentes diferentes ao mesmo tempo) depois que **todos** os itens do
-checklist daquela superfície tiverem uma linha de log (ran/failed/n-a).
+Só marque `"checklist_done": true` no objeto do ativo por append atômico
+com o mesmo `id`, depois que **cada item aplicável** tiver uma linha de log
+para aquele `asset_id` (ran/failed/n-a com motivo). Não copie o status de um
+ativo para outro e não reescreva `assets.jsonl` inteiro.
 "Não lembrei de tentar" não é uma opção válida — se pulou, foi decisão
 consciente e registrada como `n/a: motivo`.
 

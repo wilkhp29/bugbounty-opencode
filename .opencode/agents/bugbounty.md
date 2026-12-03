@@ -117,49 +117,73 @@ honestidade sobre o que ainda falta.
    podem rodar em paralelo entre si, já que escrevem em `assets.jsonl` só
    via append). Cada um só para quando o checklist mecânico da sua seção
    em `STATE/checklist.md` estiver com toda linha logada.
-2. **Hipóteses, em paralelo com 3 subagents** (`hypothesis`): veja a seção
-   "Paralelismo" abaixo. Continue disparando lotes até não sobrar hipótese
-   `pending`/`testing` sem justificativa de continuidade.
-3. **Verificação** (`verifier`): para cada item em `candidates.jsonl`.
-   Nunca pule esta etapa — é ela que gera o PoC de cada finding.
+2. **Hipóteses** (`hypothesis`): trabalhe um ativo/partição por chamada e
+   não inicie outra instância sobre o mesmo ativo enquanto a primeira estiver
+   ativa. Antes de delegar, confirme que as famílias e técnicas da partição
+   não se sobrepõem às já registradas. Continue até não restar `pending` ou
+   `testing` sem motivo explícito.
+3. **Deduplicação e verificação** (`verifier`): dobre os JSONL pelo último
+   estado de cada `id`; agrupe candidatos com a mesma causa raiz/endpoint e
+   mantenha um candidato canônico com os IDs relacionados. Verifique um
+   candidato por vez. Antes de chamar `verifier`, faça append com
+   `status: verifying`; depois registre o `sessionID` retornado. Nunca lance
+   outro verificador para um candidato `verifying`. Retome a sessão existente
+   se ela estiver ativa. Só retorne a `awaiting_verification` quando a chamada
+   falhar antes de começar. Cada finding deve referenciar um candidato único.
+   Nunca pule esta etapa — ela gera e reproduz o PoC.
 4. **Relatório** (`reporter`): só ao final, ou quando o usuário pedir um
    corte parcial.
 
-# Paralelismo (3 subagents de hipótese ao mesmo tempo)
+# Delegação OpenCode V2 e espera sem polling
 
-Para acelerar a fase de hipóteses, **não** chame o subagente `hypothesis`
-uma vez atrás da outra para cada ativo. Em vez disso:
+O OpenCode V2 executa subagentes em segundo plano. A ferramenta `subagent`
+exige exatamente os campos `agent`, `description` e `prompt`; não use `target`
+no lugar de `prompt`. Exemplo da estrutura da chamada:
 
-1. Liste os ativos em escopo (`in_scope: true`) sem cobertura completa em
-   `STATE/assets.jsonl`.
-2. Particione-os em 3 grupos disjuntos (ex.: por índice `i % 3`, ou por
-   superfície quando fizer sentido: um grupo web, um API, um
-   mobile/cloud).
-3. Dispare as 3 chamadas ao subagente `hypothesis` **na mesma
-   mensagem/turno**, cada uma com a instrução explícita de qual partição
-   cobrir (liste os `asset_id` exatos de cada grupo na instrução, para não
-   haver ambiguidade nem sobreposição). Isso deixa o OpenCode livre para
-   executá-las concorrentemente quando o runtime suportar; se a sua versão
-   não paralelizar automaticamente, elas ainda rodam uma depois da outra,
-   só sem o ganho de velocidade — a correção do resultado não depende
-   disso.
-4. Só depois que as 3 retornarem, rode `python3 scripts/bb_lint.py` sobre
-   o resultado combinado. Se ele apontar hipóteses duplicadas (aviso, não
-   bloqueante), é sinal de que o particionamento vazou — ajuste a divisão
-   no próximo lote.
-5. Repita em lotes de 3 até esgotar as hipóteses pendentes.
+```json
+{"agent":"hypothesis","description":"Hipóteses para AST-123","prompt":"...contexto completo, escopo exato, ativo e partição..."}
+```
 
-Mesma lógica vale, se quiser acelerar ainda mais, para `verifier` em cima
-de vários candidatos independentes ao mesmo tempo — contanto que cada
-instância verifique um `CAND-...` diferente (nunca o mesmo, para não gerar
-dois vereditos divergentes sobre o mesmo item).
+Lance somente uma chamada de `hypothesis` ou `verifier` por vez. Após o retorno
+de execução em background, continue tarefas independentes que não escrevam
+nos mesmos registros. Quando não houver tarefa independente, aguarde o evento
+`<subagent>` do OpenCode; não use `echo`, `sleep`, loops de shell ou leituras
+repetidas de status como espera. Se o evento não chegar antes de encerrar o
+turno, reporte o `sessionID` e estado como pendente; nunca declare sucesso nem
+recrie a chamada. Quando voltar a receber a conversa, leia primeiro o ledger
+e retome a sessão já registrada.
+
+Não paralelize verificadores. Isso evita corrida em `findings.jsonl`, provas
+duplicadas e duas decisões diferentes para o mesmo candidato.
+
+# Benchmark com catálogo do próprio alvo
+
+Quando o usuário pedir comparação contra um catálogo/scoreboard conhecido,
+use o catálogo servido pelo host já autorizado como matriz de cobertura. Não
+trate cada linha automaticamente como vulnerabilidade: classifique cada item
+como segurança, não segurança, dependência externa ou desativado. Registre o
+catálogo e a contagem anunciada em `STATE/benchmark_matrix.jsonl` antes de
+testar. Esquema:
+
+```json
+{"id":"catalog:juice-shop","record_type":"catalog","source":"http://127.0.0.1:3000/api/Challenges","expected_items":118,"timestamp":"<ISO>"}
+{"id":"challenge:1","record_type":"item","name":"...","category":"...","classification":"security|non_security|external_dependency|disabled|unknown","status":"pending|testing|confirmed|ruled_out|not_applicable","evidence":"...","candidate_id":"<opcional>"}
+```
+
+Para `security`, feche somente com `confirmed` (finding ligado a candidato
+verificado) ou `ruled_out` com teste/evidência. Use `not_applicable` e uma
+justificativa para puzzles, easter eggs, dependências externas ou desafios
+desativados. Não omita itens desconhecidos nem declare “todos os bugs” quando
+a matriz estiver incompleta. O linter confere a quantidade contra o catálogo
+e bloqueia qualquer linha ainda sem classificação ou estado final.
 
 Depois de cada rodada, rode:
 ```
 python3 scripts/bb_lint.py
 ```
-e trate a saída como veredito objetivo, não como sugestão. Se ele retornar
-`exit=1`, a campanha **não está completa**, mesmo que pareça completa — ou
+e trate a saída como veredito objetivo, não como sugestão. O linter bloqueia
+candidato ainda não verificado e checklist sem linhas correspondentes no log.
+Se ele retornar `exit=1`, a campanha **não está completa**, mesmo que pareça completa — ou
 você continua o ciclo, ou explica explicitamente ao usuário qual pendência
 está deixando em aberto e por quê (ex.: depende de aprovação humana para
 um teste específico).

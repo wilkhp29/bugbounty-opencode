@@ -48,35 +48,27 @@ infere o modo pelo pedido, conversa e arquivos. Não é preciso preencher
 ```
 /bb-auto
 ```
-Roda tools → recon (web/mobile/cloud conforme escopo) → hipóteses em
-paralelo → verificação com PoC → relatório, sozinho, parando só quando o
+Roda tools → recon (web/mobile/cloud conforme escopo) → hipóteses por
+partição → verificação serial com PoC → relatório, parando só quando o
 gate mecânico (`bb_lint.py`) ficar limpo ou quando precisar de uma decisão
 sua (ambiguidade de escopo, ação destrutiva, ou duas rodadas seguidas sem
 progresso). Ainda assim, `/bb-status` continua funcionando a qualquer
 momento para ver onde está.
 
-## Novo: paralelismo real na fase de hipóteses
+## Delegação e retomada
 
-O orquestrador (`bugbounty`) agora dispara **3 instâncias do subagente
-`hypothesis` na mesma mensagem**, cada uma com uma partição disjunta de
-ativos (nunca a mesma hipótese duas vezes). Isso só acelera de verdade se
-o seu runtime do OpenCode executar chamadas de Task concorrentemente — a
-documentação do OpenCode não garante isso explicitamente para todo caso;
-se a sua versão rodar sequencial mesmo assim, o resultado continua
-correto, só sem o ganho de tempo.
+Os subagentes do OpenCode V2 rodam em segundo plano. O orquestrador chama um
+de cada vez com `agent`, `description` e `prompt`, registra o `sessionID` e
+retoma a sessão existente quando necessário. Ele não aguarda com comandos
+shell repetidos nem lança verificadores duplicados. Os JSONL continuam
+append-only, e o linter bloqueia candidatos sem estado terminal, referências
+de checklist sem log e findings sem candidato verificado.
 
-O que viabiliza isso com segurança (3 processos escrevendo no mesmo
-arquivo ao mesmo tempo):
-- **Nenhum agente reescreve um `.jsonl` para atualizar um registro.** Todo
-  arquivo de estado é append-only (modelo "event sourcing"): atualizar um
-  ativo/hipótese/finding é dar append de uma nova linha com o mesmo `id`.
-- **`scripts/bb_append.sh`** usa `flock` para garantir que cada append
-  aconteça por inteiro, mesmo com 3 processos escrevendo ao mesmo tempo
-  (testei isso disparando 3 appends concorrentes de verdade — ver seção de
-  testes abaixo).
-- **`scripts/bb_lint.py`** agora "dobra" cada arquivo mantendo só a última
-  linha de cada `id` antes de qualquer checagem — é isso que permite ler o
-  estado real sem precisar de um processo central serializando tudo.
+Quando o escopo pede um benchmark/scoreboard, `STATE/benchmark_matrix.jsonl`
+registra o catálogo completo, cada item e a classificação. Para um catálogo
+anunciado com contagem conhecida, o linter exige que a matriz tenha a mesma
+quantidade de itens; tarefas não relacionadas a vulnerabilidades ficam
+marcadas como não aplicáveis com justificativa.
 
 ## Novo: mapeamento de ferramentas (pensado para Kali)
 

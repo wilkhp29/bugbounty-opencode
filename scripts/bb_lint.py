@@ -13,13 +13,14 @@ central nem de lock de leitura.
 
 Aponta, de forma determinística (sem depender de um LLM se autoavaliar):
 
-  - ativos sem checklist de recon concluído (STATE/assets.jsonl)
-  - hipóteses sem status final (pending/testing) para ativos em escopo
-  - hipóteses duplicadas (mesmo asset_id + family + technique, ids diferentes)
-  - candidatos esperando verificação há mais de N dias (padrão 2)
-  - findings com campos obrigatórios faltando (evidência, passos, estabilidade)
-  - findings sem estabilidade mínima (stability_runs >= 2)
-  - findings cujo poc_path não existe de verdade em disco
+  - JSONL inválido ou registros sem ID
+  - checklist de ativo raiz sem linha correspondente em activity.log
+  - endpoints sem vínculo com ativo pai; endpoints filhos não contam como ativos cobertos
+  - hipóteses e candidatos sem estado terminal
+  - candidatos verificados sem finding, ou findings sem candidato verificado
+  - root causes duplicados e findings distintos para o mesmo candidato
+  - findings com campos obrigatórios faltando, estabilidade insuficiente ou PoC ausente
+  - catálogo de benchmark incompleto ou com itens sem classificação/resultado final
 
 Saída: resumo legível + exit code 0 (tudo ok) ou 1 (há pendências
 bloqueantes). Use isso em /bb-status, /bb-lint e ao final de qualquer
@@ -34,7 +35,8 @@ são só leitura humana, nunca edite-os à mão).
 import json
 import os
 import sys
-import datetime
+import re
+import unicodedata
 
 STATE_DIR = os.environ.get("BB_STATE_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "STATE"))
 
@@ -43,6 +45,7 @@ REQUIRED_FINDING_FIELDS = [
     "repro_steps", "evidence", "impact", "benign_explanations_ruled_out",
     "stability_runs", "poc_path", "remediation",
 ]
+DATA_ERRORS = []
 
 
 def load_jsonl(name):
@@ -56,9 +59,14 @@ def load_jsonl(name):
             if not line:
                 continue
             try:
-                items.append(json.loads(line))
+                item = json.loads(line)
+                if not isinstance(item, dict):
+                    DATA_ERRORS.append(f"{name}:{lineno}: cada linha precisa ser um objeto JSON.")
+                    continue
+                items.append(item)
             except json.JSONDecodeError as e:
                 print(f"[ERRO] {name}:{lineno} linha inválida como JSON: {e}")
+                DATA_ERRORS.append(f"{name}:{lineno}: JSON inválido ({e.msg}).")
     return items
 
 
@@ -79,7 +87,71 @@ def fold_by_id(items, name):
         folded[iid] = item
     if no_id:
         print(f"[AVISO] {name}: {len(no_id)} linha(s) sem campo 'id' (schema inválido).")
+        DATA_ERRORS.append(f"{name}: {len(no_id)} linha(s) sem campo 'id'.")
     return [folded[i] for i in order] + no_id
+
+
+def normalize_label(value):
+    value = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+def read_checklist_sections():
+    path = os.path.join(STATE_DIR, "checklist.md")
+    sections = {}
+    if not os.path.isfile(path):
+        DATA_ERRORS.append("STATE/checklist.md ausente; não é possível validar checklists.")
+        return sections
+    section = None
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            heading = re.match(r"^##\s+(.+?)\s*$", line)
+            if heading:
+                section = heading.group(1).strip().lower()
+                sections.setdefault(section, [])
+                continue
+            item = re.match(r"^\s*-\s*\[ \]\s*(.+?)\s*$", line)
+            if section and item:
+                sections[section].append(item.group(1).strip())
+    return sections
+
+
+def read_activity_items():
+    path = os.path.join(STATE_DIR, "activity.log")
+    by_asset = {}
+    if not os.path.isfile(path):
+        return by_asset
+    with open(path, "r", encoding="utf-8") as fh:
+        for lineno, line in enumerate(fh, 1):
+            if "|" not in line:
+                continue
+            cols = [part.strip() for part in line.split("|")]
+            if len(cols) < 5 or not cols[0].startswith("["):
+                continue
+            metadata = cols[0].split("]", 1)[-1].strip().lower()
+            if metadata != "recon":
+                continue
+            asset_id, item, result = cols[1], cols[2], cols[3].lower()
+            if not asset_id or not item:
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: falta asset_id ou item de checklist.")
+                continue
+            if result not in {"ran", "failed"} and not result.startswith("n/a:"):
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: resultado de recon inválido: {result!r}.")
+                continue
+            if result.startswith("n/a:") and len(result) <= 4:
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: n/a precisa de justificativa.")
+                continue
+            by_asset.setdefault(asset_id, []).append(normalize_label(item))
+    return by_asset
+
+
+def checklist_surfaces(asset):
+    value = asset.get("checklist_surfaces", asset.get("checklist_surface", []))
+    if isinstance(value, str):
+        return [value.lower()]
+    if isinstance(value, list):
+        return [str(x).lower() for x in value]
+    return []
 
 
 def main():
@@ -91,16 +163,56 @@ def main():
     candidates = fold_by_id(load_jsonl("candidates.jsonl"), "candidates.jsonl")
     findings = fold_by_id(load_jsonl("findings.jsonl"), "findings.jsonl")
 
+    sections = read_checklist_sections()
+    activity_items = read_activity_items()
+
     in_scope_assets = [a for a in assets if a.get("in_scope") is True]
     ambiguous_assets = [a for a in assets if a.get("in_scope") not in (True, False)]
 
-    # 1) checklist de recon por ativo em escopo
+    # 1) Checklist confirmado por ativo raiz. Endpoints herdam escopo do pai,
+    # mas não contam como ativos cobertos nem podem receber checklist_done.
+    asset_by_id = {a.get("id"): a for a in assets if a.get("id")}
+    root_assets = []
+    root_values = {}
     for a in in_scope_assets:
+        aid = a.get("id")
+        if a.get("type") == "endpoint":
+            parent_id = a.get("parent_asset_id")
+            if not parent_id or parent_id not in asset_by_id or asset_by_id[parent_id].get("in_scope") is not True:
+                blocking.append(f"ASSET {aid}: endpoint precisa de parent_asset_id válido em escopo.")
+            if a.get("checklist_done") is True:
+                blocking.append(f"ASSET {aid}: endpoint filho não pode ser contado como checklist concluído; conclua o ativo pai.")
+            continue
+        root_assets.append(a)
+        canonical_value = str(a.get("value", "")).strip().rstrip("/").lower()
+        if canonical_value and canonical_value in root_values:
+            blocking.append(
+                f"ASSET {aid}: duplicata de ativo raiz {root_values[canonical_value]} para {canonical_value}; use um único ativo com checklist_surfaces."
+            )
+        elif canonical_value:
+            root_values[canonical_value] = aid
         if not a.get("checklist_done"):
             blocking.append(
-                f"ASSET {a.get('id')} ({a.get('value')}): checklist de recon "
+                f"ASSET {aid} ({a.get('value')}): checklist de recon "
                 f"não concluído (checklist_done != true)."
             )
+            continue
+        surfaces = checklist_surfaces(a)
+        if not surfaces:
+            blocking.append(f"ASSET {aid}: declare checklist_surface ou checklist_surfaces.")
+            continue
+        logged = activity_items.get(aid, [])
+        for surface in surfaces:
+            expected_items = sections.get(surface, [])
+            if not expected_items:
+                blocking.append(f"ASSET {aid}: superfície de checklist desconhecida ou vazia: {surface}.")
+                continue
+            for expected in expected_items:
+                key = normalize_label(expected)
+                if not any(len(key) >= 12 and (entry == key or entry.startswith(key[:48]) or key.startswith(entry[:48])) for entry in logged):
+                    blocking.append(
+                        f"ASSET {aid}: item de checklist sem evidência em activity.log: [{surface}] {expected}."
+                    )
 
     # 2) hipóteses sem status final para ativos em escopo
     in_scope_ids = {a.get("id") for a in in_scope_assets}
@@ -127,31 +239,53 @@ def main():
                 f"subagents paralelos."
             )
 
-    # 4) candidatos esperando verificação há muito tempo
-    now = datetime.datetime.now(datetime.timezone.utc)
+    # 4) todo candidato precisa de estado terminal; uma verificação em curso
+    # bloqueia conclusão, mas nunca deve provocar um segundo verifier.
+    candidate_by_id = {c.get("id"): c for c in candidates if c.get("id")}
     for c in candidates:
-        if c.get("status") != "awaiting_verification":
+        status = c.get("status")
+        if status in {"awaiting_verification", "verifying", "pending", "testing"}:
+            note = "sessão ativa registrada" if status == "verifying" and c.get("verification_session_id") else "sem verificação concluída"
+            blocking.append(f"CAND {c.get('id')}: estado '{status}' ({note}).")
             continue
-        ts = c.get("timestamp")
-        age_days = None
-        if ts:
-            try:
-                dt = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
-                age_days = (now - dt).total_seconds() / 86400
-            except ValueError:
-                pass
-        if age_days is None or age_days > 2:
-            warnings.append(
-                f"CAND {c.get('id')} aguardando verificação "
-                f"{'(timestamp inválido/ausente)' if age_days is None else f'há {age_days:.1f} dias'}."
-            )
+        if status not in {"verified", "rejected"}:
+            blocking.append(f"CAND {c.get('id')}: status terminal ausente/inválido: {status!r}.")
+            continue
+        linked = [f for f in findings if f.get("candidate_id") == c.get("id")]
+        if status == "verified" and not linked:
+            blocking.append(f"CAND {c.get('id')}: marcado verified sem finding associado.")
+        if status == "rejected" and linked:
+            blocking.append(f"CAND {c.get('id')}: marcado rejected mas tem finding associado.")
+
+    # Uma causa raiz não pode gerar candidatos/verificadores duplicados.
+    roots = {}
+    for c in candidates:
+        key = c.get("root_cause_key")
+        if not key:
+            warnings.append(f"CAND {c.get('id')}: root_cause_key ausente; deduplicação manual necessária.")
+            continue
+        if key in roots and roots[key] != c.get("id"):
+            blocking.append(f"CANDs {roots[key]} e {c.get('id')}: root_cause_key duplicado {key!r}.")
+        else:
+            roots[key] = c.get("id")
 
     # 5) findings: campos obrigatórios, estabilidade e PoC em disco
     repo_root = os.path.dirname(STATE_DIR)
+    findings_by_candidate = {}
     for f in findings:
         missing = [k for k in REQUIRED_FINDING_FIELDS if not f.get(k)]
         if missing:
             blocking.append(f"FIND {f.get('id')}: campos faltando: {missing}")
+        candidate_id = f.get("candidate_id")
+        if candidate_id:
+            if candidate_id in findings_by_candidate and findings_by_candidate[candidate_id] != f.get("id"):
+                blocking.append(f"CAND {candidate_id}: mais de um finding distinto ({findings_by_candidate[candidate_id]}, {f.get('id')}).")
+            findings_by_candidate[candidate_id] = f.get("id")
+            linked_candidate = candidate_by_id.get(candidate_id)
+            if not linked_candidate:
+                blocking.append(f"FIND {f.get('id')}: candidate_id inexistente: {candidate_id}.")
+            elif linked_candidate.get("status") != "verified":
+                blocking.append(f"FIND {f.get('id')}: candidate {candidate_id} não está verified.")
         stability = f.get("stability_runs", 0)
         if isinstance(stability, (int, float)) and stability < 2:
             blocking.append(
@@ -175,13 +309,50 @@ def main():
             f"não decidido (in_scope deveria virar true/false)."
         )
 
+    # 7) Benchmark matrix opcional: conta catálogo inteiro e não deixa
+    # "OK" passar quando há desafios de segurança sem veredito.
+    matrix_path = os.path.join(STATE_DIR, "benchmark_matrix.jsonl")
+    if os.path.isfile(matrix_path):
+        matrix = fold_by_id(load_jsonl("benchmark_matrix.jsonl"), "benchmark_matrix.jsonl")
+        catalogs = [x for x in matrix if x.get("record_type") == "catalog"]
+        items = [x for x in matrix if x.get("record_type") == "item"]
+        if len(catalogs) != 1:
+            blocking.append(f"benchmark_matrix.jsonl: esperado exatamente 1 registro catalog, encontrado {len(catalogs)}.")
+        elif not isinstance(catalogs[0].get("expected_items"), int) or catalogs[0].get("expected_items") != len(items):
+            blocking.append(
+                f"benchmark_matrix.jsonl: catálogo anuncia {catalogs[0].get('expected_items')} itens, mas há {len(items)} itens únicos."
+            )
+        final_matrix = {"security": {"confirmed", "ruled_out"},
+                        "non_security": {"not_applicable"},
+                        "external_dependency": {"not_applicable"},
+                        "disabled": {"not_applicable"}}
+        for item in items:
+            classification, status = item.get("classification"), item.get("status")
+            if classification == "unknown" or classification not in final_matrix:
+                blocking.append(f"BENCH {item.get('id')}: classificação ausente ou unknown.")
+            elif status not in final_matrix[classification]:
+                blocking.append(f"BENCH {item.get('id')}: {classification} ainda sem estado terminal válido ({status!r}).")
+            if not item.get("evidence"):
+                blocking.append(f"BENCH {item.get('id')}: evidência/justificativa ausente.")
+            if classification == "security" and status == "confirmed":
+                candidate_id = item.get("candidate_id")
+                if not candidate_id or candidate_id not in candidate_by_id:
+                    blocking.append(f"BENCH {item.get('id')}: confirmed precisa referenciar candidate_id.")
+                elif candidate_by_id[candidate_id].get("status") != "verified" or not any(f.get("candidate_id") == candidate_id for f in findings):
+                    blocking.append(f"BENCH {item.get('id')}: confirmação sem finding verificado para {candidate_id}.")
+
+    blocking.extend(DATA_ERRORS)
+
     # Regenera visões humanas a partir do estado já dobrado
     write_assets_md(assets)
     write_findings_summary_md(findings)
 
     print("=== bb-lint: resumo ===")
-    print(f"Ativos: {len(assets)} (em escopo: {len(in_scope_assets)}, "
-          f"ambíguos: {len(ambiguous_assets)})")
+    print(f"Ativos raiz: {len(root_assets)} (em escopo: {len(root_assets)}), "
+          f"endpoints filhos: {sum(1 for a in in_scope_assets if a.get('type') == 'endpoint')}, "
+          f"ambíguos: {len(ambiguous_assets)}")
+    if os.path.isfile(matrix_path):
+        print(f"Benchmark: {len([x for x in matrix if x.get('record_type') == 'item'])} itens inventariados")
     print(f"Hipóteses: {len(hypotheses)}  Candidatos: {len(candidates)}  "
           f"Findings confirmados: {len(findings)}")
     print()

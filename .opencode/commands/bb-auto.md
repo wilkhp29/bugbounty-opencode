@@ -17,10 +17,14 @@ ir mais fundo):
    disponível no ambiente).
 2. Recon: `recon` para web/API, e `recon-mobile`/`recon-cloud` só para o
    que estiver de fato em escopo.
-3. Hipóteses: dispare os 3 subagents `hypothesis` em paralelo (modo
-   paralelo descrito no seu próprio prompt), até não sobrar hipótese
-   pendente.
-4. Verificação: `verifier` para todo candidato, gerando PoC.
+3. Hipóteses: use uma instância `hypothesis` por vez e por partição
+   explicitamente disjunta. Leia os registros depois que ela retornar antes
+   de iniciar a próxima.
+4. Verificação: dobre `candidates.jsonl` pelo último estado, deduplique por
+   causa raiz e verifique um candidato por vez. Marque-o `verifying` antes
+   da chamada e guarde o `sessionID`; retome essa sessão em vez de iniciar
+   outra verificação. Só marque `verified` com finding/PoC reproduzido ou
+   `rejected` com o motivo.
 5. Relatório: só gere automaticamente quando o lint estiver limpo (ou
    quando eu pedir um corte parcial no meio do processo).
 
@@ -31,4 +35,8 @@ rodadas seguidas sem nenhum item novo) — nesse caso, pare, resuma o estado
 e pergunte o que priorizar.
 
 A cada etapa concluída, me dê uma linha curta de status (não uma narração
-longa) e siga para a próxima sozinho.
+longa) e siga para a próxima sozinho. Subagentes do OpenCode V2 rodam em
+segundo plano e a ferramenta exige `agent`, `description` e `prompt`.
+Não espere com comandos shell repetidos, `echo` ou `sleep`; use o evento de
+retorno. Se o turno encerrar antes do retorno, reporte a sessão pendente e
+retome-a no mesmo chat — nunca duplique o trabalho nem declare conclusão.

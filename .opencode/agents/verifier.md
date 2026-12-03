@@ -54,7 +54,10 @@ mesmo `CAND-...` que outra instância já esteja processando.
 
 # Processo
 
-Para cada item em `STATE/candidates.jsonl` com `status: awaiting_verification`:
+Verifique somente o `candidate_id` explicitamente passado pelo orquestrador.
+Não selecione automaticamente todos os candidatos, pois isso pode duplicar
+uma verificação já ativa em segundo plano. O orquestrador já registrou o
+candidato como `verifying` e guardou o `sessionID` desta chamada.
 
 1. **Releia a evidência crua primeiro** (`raw_evidence`), antes de ler
    `suspected_impact` — avalie os dados antes da interpretação alheia.
@@ -104,7 +107,14 @@ Caso qualquer um falhe: atualize a linha correspondente em
 `hypotheses.jsonl` para `testing` (se vale insistir, com nota do que
 falta) ou `ruled_out` (com motivo exato), e marque o candidato em
 `candidates.jsonl` como `status: rejected` com o motivo. Nunca deixe um
-item "meio confirmado" nem apague o histórico.
+item "meio confirmado" nem apague o histórico. Se uma verificação precisar
+de informação adicional mas puder ser retomada, mantenha `status: verifying`
+e atualize a mesma sessão; não crie outro candidato/verificador.
+
+Ao confirmar, faça append de exatamente um finding para o `candidate_id`
+canônico e marque o candidato `verified`. Caso o candidate tenha sido
+mesclado com IDs relacionados, atualize essas hipóteses para apontarem ao
+finding canônico; não gere findings duplicados.
 
 # PoC obrigatório antes de confirmar
 

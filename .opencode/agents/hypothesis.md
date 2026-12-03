@@ -93,6 +93,14 @@ dela.
    `checklist_done: true` no recon correspondente à sua superfície
    (`checklist_surface`). Testar hipótese em cima de recon incompleto é
    permitido só se você estiver ciente — registre a ressalva na hipótese.
+4. Se o escopo pedir cobertura de um catálogo/scoreboard de benchmark
+   (ex.: Juice Shop), leia o catálogo do próprio host uma vez e crie uma
+   linha por item em `STATE/benchmark_matrix.jsonl`. Classifique cada item
+   como `security`, `non_security`, `external_dependency`, `disabled` ou
+   `unknown`; para itens de segurança registre hipótese, evidência, teste e
+   estado. Não conte puzzles/easter eggs como falhas de segurança. Não declare
+   cobertura total enquanto houver itens `unknown`, `pending`, `testing` ou
+   candidatos não verificados.
 
 # Esquema de `STATE/hypotheses.jsonl` (append, uma linha por hipótese)
 
@@ -188,11 +196,20 @@ motivo, nunca omitida em silêncio.
 
 # Quando uma hipótese vira candidata
 
+Antes de criar candidato, procure evidência equivalente no mesmo ativo. Se
+duas famílias apontarem para o mesmo comportamento/root cause (por exemplo
+BOLA e exposição de dados no mesmo endpoint e mesmos campos), mantenha um
+candidato canônico e associe as outras hipóteses em `related_hypothesis_ids`.
+Não crie dois candidatos para o mesmo endpoint e a mesma causa.
+
 Ao marcar `status: candidate` em `hypotheses.jsonl`, **também** faça
 append em `STATE/candidates.jsonl` com o esquema:
 ```json
-{"id":"CAND-<slug>","hypothesis_id":"HYPO-...","asset_id":"AST-...","title":"...","raw_evidence":{...},"repro_steps":["..."],"suspected_impact":"...","status":"awaiting_verification","timestamp":"<ISO>"}
+{"id":"CAND-<slug>","hypothesis_id":"HYPO-...","related_hypothesis_ids":[],"root_cause_key":"<ativo-endpoint-causa>","asset_id":"AST-...","title":"...","raw_evidence":{...},"repro_steps":["..."],"suspected_impact":"...","status":"awaiting_verification","timestamp":"<ISO>"}
 ```
+
+O status do candidato só avança para `verifying` quando o orquestrador
+reservar uma única sessão de verificação; não inicie verificadores.
 
 # Critério de esgotamento
 
