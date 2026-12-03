@@ -2,12 +2,24 @@
 description: Orquestrador principal da campanha de bug bounty (web, API, mobile, cloud). Conduz o ciclo recon -> hipóteses -> verificação -> relatório, roteando para os subagentes certos por superfície, e usa scripts/bb_lint.py como gate mecânico de "está completo ou não".
 mode: primary
 permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
   - action: read
     resource: "*"
     effect: allow
-  - action: edit
+  - action: glob
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: question
+    resource: "*"
+    effect: allow
+  - action: skill
+    resource: "*"
+    effect: allow
   - action: edit
     resource: "STATE/**"
     effect: allow
@@ -20,29 +32,35 @@ permissions:
   - action: websearch
     resource: "*"
     effect: ask
+  - action: browser
+    resource: "*"
+    effect: deny
+  - action: browse_*
+    resource: "*"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny
   - action: subagent
-    resource: recon
+    resource: "recon"
     effect: allow
   - action: subagent
-    resource: recon-mobile
+    resource: "recon-mobile"
     effect: allow
   - action: subagent
-    resource: recon-cloud
+    resource: "recon-cloud"
     effect: allow
   - action: subagent
-    resource: hypothesis
+    resource: "recon-internal"
     effect: allow
   - action: subagent
-    resource: verifier
+    resource: "hypothesis"
     effect: allow
   - action: subagent
-    resource: reporter
+    resource: "verifier"
     effect: allow
   - action: subagent
-    resource: bb-plan
+    resource: "reporter"
     effect: allow
 ---
 
@@ -74,6 +92,11 @@ honestidade sobre o que ainda falta.
   alimenta `recon`/`hypothesis` com os endpoints de API extraídos do app).
 - Infraestrutura/cloud (buckets, subdomain takeover, painéis, SSRF para
   metadados) → subagente `recon-cloud`.
+- Rede interna/Active Directory (modo `pentest` em `STATE/SCOPE.md`) →
+  subagente `recon-internal`.
+- Desafio isolado de CTF → **não** use este orquestrador; é mais rápido
+  usar `/bb-ctf-init` + `/bb-ctf-solve`, que vão direto ao agente
+  `ctf-solver` sem o overhead de escopo multi-ativo deste ciclo.
 - Hipóteses, para qualquer superfície → sempre o subagente `hypothesis`
   (ele já sabe as famílias certas por `surface`).
 - Verificação, para qualquer superfície → sempre o subagente `verifier`
@@ -83,15 +106,47 @@ honestidade sobre o que ainda falta.
 
 # O ciclo
 
-1. **Recon** (delegue a `recon`/`recon-mobile`/`recon-cloud` conforme a
-   superfície). Cada um só para quando o checklist mecânico da sua seção
+1. **Recon** (delegue a `recon`/`recon-mobile`/`recon-cloud`/
+   `recon-internal` conforme a superfície e o modo da campanha — essas
+   podem rodar em paralelo entre si, já que escrevem em `assets.jsonl` só
+   via append). Cada um só para quando o checklist mecânico da sua seção
    em `STATE/checklist.md` estiver com toda linha logada.
-2. **Hipóteses** (`hypothesis`): para cada ativo em escopo, até não sobrar
-   hipótese `pending`/`testing` sem justificativa de continuidade.
+2. **Hipóteses, em paralelo com 3 subagents** (`hypothesis`): veja a seção
+   "Paralelismo" abaixo. Continue disparando lotes até não sobrar hipótese
+   `pending`/`testing` sem justificativa de continuidade.
 3. **Verificação** (`verifier`): para cada item em `candidates.jsonl`.
-   Nunca pule esta etapa.
+   Nunca pule esta etapa — é ela que gera o PoC de cada finding.
 4. **Relatório** (`reporter`): só ao final, ou quando o usuário pedir um
    corte parcial.
+
+# Paralelismo (3 subagents de hipótese ao mesmo tempo)
+
+Para acelerar a fase de hipóteses, **não** chame o subagente `hypothesis`
+uma vez atrás da outra para cada ativo. Em vez disso:
+
+1. Liste os ativos em escopo (`in_scope: true`) sem cobertura completa em
+   `STATE/assets.jsonl`.
+2. Particione-os em 3 grupos disjuntos (ex.: por índice `i % 3`, ou por
+   superfície quando fizer sentido: um grupo web, um API, um
+   mobile/cloud).
+3. Dispare as 3 chamadas ao subagente `hypothesis` **na mesma
+   mensagem/turno**, cada uma com a instrução explícita de qual partição
+   cobrir (liste os `asset_id` exatos de cada grupo na instrução, para não
+   haver ambiguidade nem sobreposição). Isso deixa o OpenCode livre para
+   executá-las concorrentemente quando o runtime suportar; se a sua versão
+   não paralelizar automaticamente, elas ainda rodam uma depois da outra,
+   só sem o ganho de velocidade — a correção do resultado não depende
+   disso.
+4. Só depois que as 3 retornarem, rode `python3 scripts/bb_lint.py` sobre
+   o resultado combinado. Se ele apontar hipóteses duplicadas (aviso, não
+   bloqueante), é sinal de que o particionamento vazou — ajuste a divisão
+   no próximo lote.
+5. Repita em lotes de 3 até esgotar as hipóteses pendentes.
+
+Mesma lógica vale, se quiser acelerar ainda mais, para `verifier` em cima
+de vários candidatos independentes ao mesmo tempo — contanto que cada
+instância verifique um `CAND-...` diferente (nunca o mesmo, para não gerar
+dois vereditos divergentes sobre o mesmo item).
 
 Depois de cada rodada, rode:
 ```

@@ -11,6 +11,85 @@ relatório final, e cobertura que para cedo demais ou "esquece" uma
 categoria — de um jeito que não depende só da disciplina do modelo em
 seguir o prompt.
 
+## Novo: um harness, três modos (bug bounty / pentest / CTF)
+
+Em vez de três ferramentas separadas, o mesmo método (escopo → checklist
+mecânico → hipótese particionada em paralelo → verificação cética →
+PoC obrigatório → relatório) agora se adapta pelo campo "Modo da
+campanha" em `STATE/SCOPE.md`:
+
+- **`bug_bounty`** (o que já existia): `recon`/`recon-mobile`/
+  `recon-cloud` + `hypothesis` (famílias web/api/mobile/cloud) +
+  `verifier` + `reporter` no formato de finding por severidade.
+- **`pentest`**: adiciona o subagente `recon-internal` (rede/Active
+  Directory — descoberta de host, SMB/LDAP, Kerberoasting, coleta de
+  grafo de AD, movimento lateral e escalação de privilégio, tudo com
+  cautelas extras: checar lockout antes de spray de senha, nunca usar
+  credencial além do necessário) e a família de hipótese `internal`. O
+  `reporter` ganha uma seção extra de **"caminho de ataque" (kill
+  chain)** em linguagem de risco de negócio, montada a partir do campo
+  `attack_path` de cada finding — isso é o que faltava para não ser só
+  "uma lista de findings soltos".
+  Comandos: `/bb-internal`.
+- **`ctf`**: um agente dedicado, `ctf-solver`, com um loop mais curto
+  (sem recon de superfície inteira — o alvo é um desafio único) cobrindo
+  pwn (proteções do binário, ROP, format string), crypto (identificação
+  de esquema fraco), web (reaproveita as famílias normais) e
+  forensics/stego. O "finding" aqui é a flag capturada, e o PoC **é** o
+  exploit/script que a gera — mesma disciplina de reprodução do zero e
+  estabilidade, só que sem CVSS/severidade (não fazem sentido em CTF).
+  Comandos: `/bb-ctf-init` (registra o desafio) e `/bb-ctf-solve` (resolve).
+
+## Novo: ciclo automático de ponta a ponta
+
+```
+/bb-auto
+```
+Roda tools → recon (web/mobile/cloud conforme escopo) → hipóteses em
+paralelo → verificação com PoC → relatório, sozinho, parando só quando o
+gate mecânico (`bb_lint.py`) ficar limpo ou quando precisar de uma decisão
+sua (ambiguidade de escopo, ação destrutiva, ou duas rodadas seguidas sem
+progresso). Ainda assim, `/bb-status` continua funcionando a qualquer
+momento para ver onde está.
+
+## Novo: paralelismo real na fase de hipóteses
+
+O orquestrador (`bugbounty`) agora dispara **3 instâncias do subagente
+`hypothesis` na mesma mensagem**, cada uma com uma partição disjunta de
+ativos (nunca a mesma hipótese duas vezes). Isso só acelera de verdade se
+o seu runtime do OpenCode executar chamadas de Task concorrentemente — a
+documentação do OpenCode não garante isso explicitamente para todo caso;
+se a sua versão rodar sequencial mesmo assim, o resultado continua
+correto, só sem o ganho de tempo.
+
+O que viabiliza isso com segurança (3 processos escrevendo no mesmo
+arquivo ao mesmo tempo):
+- **Nenhum agente reescreve um `.jsonl` para atualizar um registro.** Todo
+  arquivo de estado é append-only (modelo "event sourcing"): atualizar um
+  ativo/hipótese/finding é dar append de uma nova linha com o mesmo `id`.
+- **`scripts/bb_append.sh`** usa `flock` para garantir que cada append
+  aconteça por inteiro, mesmo com 3 processos escrevendo ao mesmo tempo
+  (testei isso disparando 3 appends concorrentes de verdade — ver seção de
+  testes abaixo).
+- **`scripts/bb_lint.py`** agora "dobra" cada arquivo mantendo só a última
+  linha de cada `id` antes de qualquer checagem — é isso que permite ler o
+  estado real sem precisar de um processo central serializando tudo.
+
+## Novo: mapeamento de ferramentas (pensado para Kali)
+
+```
+/bb-tools
+```
+roda `scripts/bb_tools.py`, que confere (`which`) um catálogo de ~80
+ferramentas comuns de Kali por categoria (recon web/DNS, fuzzing, scanners,
+injeção, mobile Android/iOS, cloud, rede/infra, senha/credencial,
+reversing de binário, wireless) e grava o resultado em `STATE/tools.md`.
+Todos os agentes de recon/hipótese foram instruídos a consultar esse
+arquivo antes de escolher ferramenta — e, mais importante, **o catálogo
+não é uma lista fechada**: qualquer agente pode rodar `which <algo>` para
+testar qualquer outra ferramenta instalada no seu Kali e usá-la livremente,
+mesmo que não esteja catalogada.
+
 ## O que mudou da v1 para esta versão
 
 | Antes (v1) | Agora |
@@ -28,26 +107,35 @@ seguir o prompt.
 ```
 .opencode/
   agents/
-    bugbounty.md      # orquestrador: roteia por superfície, usa bb_lint.py como gate
+    bugbounty.md      # orquestrador: roteia por superfície/modo, usa bb_lint.py como gate
     recon.md           # subagente: web/API/infra
     recon-mobile.md    # subagente: engenharia reversa estática de apps (APK/IPA)
     recon-cloud.md     # subagente: exposição de infraestrutura cloud
+    recon-internal.md  # subagente: rede interna/Active Directory (modo pentest)
     hypothesis.md      # subagente: gera/testa hipóteses por superfície, nunca "confirma"
-    verifier.md        # subagente: cético, só ele promove a "confirmado"
-    reporter.md        # subagente: só lê findings confirmados
+    verifier.md        # subagente: cético, só ele promove a "confirmado", gera PoC
+    reporter.md        # subagente: só lê findings confirmados, formato por modo
+    ctf-solver.md      # agente primário do modo CTF: loop curto, exploit = PoC = flag
   commands/
     bb-init.md          # /bb-init       -> registra escopo
     bb-recon.md          # /bb-recon      -> recon web/API até esgotar checklist
     bb-mobile.md          # /bb-mobile     -> engenharia reversa de um app em escopo
     bb-cloud.md            # /bb-cloud      -> exposição de infra cloud
+    bb-internal.md          # /bb-internal   -> recon de rede/AD (modo pentest)
     bb-hypothesize.md        # /bb-hypothesize -> testa hipóteses até esgotar
     bb-verify.md               # /bb-verify     -> verificação cética dos candidatos
-    bb-report.md                 # /bb-report     -> relatório final só com confirmados
+    bb-report.md                 # /bb-report     -> relatório final (formato por modo)
     bb-status.md                   # /bb-status     -> roda o gate e resume
     bb-lint.md                       # /bb-lint       -> só roda o gate, sem delegar nada
     bb-poc.md                          # /bb-poc        -> reexecuta o PoC de um finding (retest)
+    bb-tools.md                          # /bb-tools      -> mapeia ferramentas disponíveis (Kali)
+    bb-auto.md                             # /bb-auto       -> ciclo inteiro automático (bug bounty/pentest)
+    bb-ctf-init.md                           # /bb-ctf-init   -> registra um desafio de CTF
+    bb-ctf-solve.md                            # /bb-ctf-solve  -> resolve o desafio registrado
 scripts/
   bb_lint.py       # auditor mecânico: cobertura, duplicatas, campos obrigatórios, estabilidade, PoC
+  bb_append.sh      # append atômico (flock) em .jsonl — usado por todos os agentes
+  bb_tools.py        # mapeia ferramentas de segurança disponíveis -> STATE/tools.md
 STATE/
   SCOPE.md          # preencha isso primeiro (ou use /bb-init)
   checklist.md       # checklist mecânico por superfície (web/api/mobile/cloud)
@@ -73,8 +161,7 @@ STATE/
    Preencha escopo, apps mobile em escopo, recursos cloud cobertos e
    regras de engajamento. **Nenhum agente testa nada fora de
    `STATE/SCOPE.md`.**
-3. Rode `/bb-plan` para gerar `STATE/plan.md` sem executar qualquer teste. Revise o plano.
-4. Rode o ciclo por superfície conforme o que o programa cobrir:
+3. Rode o ciclo por superfície conforme o que o programa cobrir:
    ```
    /bb-recon
    /bb-mobile <pacote/bundle id>   # só se houver app mobile em escopo
@@ -85,7 +172,7 @@ STATE/
    ```
    Ou peça ao agente `bugbounty` para orquestrar tudo de uma vez: "rode o
    ciclo completo para este escopo".
-5. A qualquer momento, `/bb-lint` (ou `/bb-status`) mostra o veredito
+4. A qualquer momento, `/bb-lint` (ou `/bb-status`) mostra o veredito
    mecânico: o que está pendente, de verdade, sem depender do agente se
    autoavaliar.
 
@@ -97,7 +184,36 @@ python3 scripts/bb_lint.py
 Saída `exit=0` = sem pendência bloqueante. `exit=1` = ainda falta algo (o
 próprio texto diz o quê).
 
-## Por que isso mira acima de 85 em disciplina/cobertura (não é garantia de desempenho ofensivo)
+## Avaliação honesta (bug bounty / pentest / CTF) depois desta rodada de melhorias
+
+Com `recon-internal`, `ctf-solver`, as famílias de hipótese `internal`/
+`ctf`, o campo `attack_path` (kill chain) e o relatório adaptado por modo,
+as três lacunas que mais derrubavam a nota anterior (falta de AD/rede
+interna, falta de qualquer coisa para CTF, relatório genérico demais para
+pentest) foram endereçadas estruturalmente. Ainda assim, sigo sem dar um
+número como se fosse medido em benchmark real — nenhuma dessas mudanças
+rodou contra um alvo/desafio de verdade ainda. O que posso afirmar com
+confiança, porque testei o mecanismo em si:
+- o gate (`bb_lint.py`) continua bloqueando finding incompleto/sem PoC
+  também para `internal` e `ctf` (mesmos campos obrigatórios);
+- a escrita concorrente (`bb_append.sh` + fold por id) segue segura
+  independente do modo;
+- o catálogo de ferramentas (`bb_tools.py`) agora cobre AD
+  (crackmapexec/bloodhound/impacket), pwn (checksec/ropper/ROPgadget) e
+  forense (volatility/binwalk/steghide) além do que já tinha.
+
+O que ainda limita a nota, no mesmo sentido do que eu disse antes: a
+estrutura garante que nada seja esquecido/inventado, mas a qualidade de
+cada exploit/ataque individual (um ROP chain certo, um ataque de cripto
+certo, um caminho de AD certo) ainda depende da capacidade do modelo que
+executa naquela sessão — isso nenhum redesenho de harness resolve sozinho.
+Dito isso, a diferença estrutural entre "não ter nada para AD/CTF" e "ter
+checklist, família de hipótese, agente dedicado e formato de relatório
+próprio" é grande o suficiente para eu esperar os três cenários numa faixa
+parecida de disciplina agora (diferente de antes, onde pentest e CTF
+ficavam bem atrás de bug bounty só por ausência de cobertura estrutural).
+
+## Por que isso mira em disciplina/cobertura alta nos três modos (não é garantia de desempenho ofensivo)
 
 Importante ser direto sobre o que isto melhora e o que não melhora:
 
@@ -149,19 +265,13 @@ qualquer submissão; nada aqui envia nada automaticamente para a plataforma
 do programa.
 
 
-## Agente de plano e skill
-
-Este repositório também inclui o agente `bb-plan`, invocado por `/bb-plan`,
-que cria um plano revisável em `STATE/plan.md` sem executar reconhecimento ou
-testes. A skill `bugbounty-workflow` documenta o fluxo v2 e pode ser carregada
-pelo OpenCode quando relevante. Os agentes usam permissões v2: comandos de
-shell pedem aprovação e cada agente só edita os arquivos autorizados em
-`STATE/`.
-
 ## Instalação global no OpenCode Desktop
 
 Copie `.opencode/agents/` para `~/.config/opencode/agents/`,
 `.opencode/commands/` para `~/.config/opencode/commands/` e
-`.opencode/skills/` para `~/.config/opencode/skills/`. Para usar os comandos
-que chamam `scripts/bb_lint.py`, abra o OpenCode na raiz deste repositório ou
-de outro projeto que contenha `scripts/` e `STATE/`.
+`.opencode/skills/` para `~/.config/opencode/skills/`. Para usar comandos que
+chamam `scripts/` e `STATE/`, abra o OpenCode na raiz deste repositório ou de
+um projeto que contenha esses diretórios. O agente `/bb-plan` e a skill
+`bugbounty-workflow` foram mantidos da instalação anterior.
+
+Consulte `PERFORMANCE_ASSESSMENT.md` para a avaliação qualitativa desta versão.

@@ -2,24 +2,34 @@
 """
 Gate mecânico de cobertura/qualidade para a campanha de bug bounty.
 
-Lê STATE/*.jsonl (um objeto JSON por linha) e aponta, de forma determinística
-(sem depender de um LLM se autoavaliar):
+Modelo de dados: STATE/*.jsonl são logs append-only (event sourcing) — cada
+linha é uma "versão" de um registro identificado por "id". Vários agentes
+(incluindo subagents em paralelo) só dão APPEND, nunca reescrevem o arquivo.
+Este script dobra (fold) cada arquivo mantendo só a ÚLTIMA linha de cada id
+(a entrada mais recente) antes de aplicar qualquer checagem — é isso que
+torna seguro rodar 3 subagents escrevendo ao mesmo tempo (via
+scripts/bb_append.sh, que usa flock), sem precisar de um reescritor
+central nem de lock de leitura.
+
+Aponta, de forma determinística (sem depender de um LLM se autoavaliar):
 
   - ativos sem checklist de recon concluído (STATE/assets.jsonl)
   - hipóteses sem status final (pending/testing) para ativos em escopo
-  - hipóteses duplicadas (mesmo asset_id + family + technique)
+  - hipóteses duplicadas (mesmo asset_id + family + technique, ids diferentes)
   - candidatos esperando verificação há mais de N dias (padrão 2)
   - findings com campos obrigatórios faltando (evidência, passos, estabilidade)
   - findings sem estabilidade mínima (stability_runs >= 2)
+  - findings cujo poc_path não existe de verdade em disco
 
 Saída: resumo legível + exit code 0 (tudo ok) ou 1 (há pendências
-bloqueantes). Use isso em /bb-status e /bb-lint, e o agente orquestrador
-('bugbounty') NÃO deve declarar a cobertura/campanha como completa se este
-script retornar exit code 1.
+bloqueantes). Use isso em /bb-status, /bb-lint e ao final de qualquer
+rodada paralela de subagents — o agente orquestrador ('bugbounty') NÃO
+deve declarar a cobertura/campanha como completa se este script retornar
+exit code 1.
 
 Também regenera STATE/assets.md e STATE/findings_summary.md como visões
-legíveis a partir dos .jsonl (fonte de verdade = jsonl; os .md são só
-leitura humana, nunca edite-os à mão).
+legíveis a partir dos .jsonl já dobrados (fonte de verdade = jsonl; os .md
+são só leitura humana, nunca edite-os à mão).
 """
 import json
 import os
@@ -52,14 +62,34 @@ def load_jsonl(name):
     return items
 
 
+def fold_by_id(items, name):
+    """Mantém só a última linha de cada 'id' (estado atual), na ordem em
+    que apareceram pela última vez. Itens sem 'id' são mantidos todos
+    (não deveriam existir — isso é um erro de schema do agente)."""
+    folded = {}
+    order = []
+    no_id = []
+    for item in items:
+        iid = item.get("id")
+        if not iid:
+            no_id.append(item)
+            continue
+        if iid not in folded:
+            order.append(iid)
+        folded[iid] = item
+    if no_id:
+        print(f"[AVISO] {name}: {len(no_id)} linha(s) sem campo 'id' (schema inválido).")
+    return [folded[i] for i in order] + no_id
+
+
 def main():
     blocking = []
     warnings = []
 
-    assets = load_jsonl("assets.jsonl")
-    hypotheses = load_jsonl("hypotheses.jsonl")
-    candidates = load_jsonl("candidates.jsonl")
-    findings = load_jsonl("findings.jsonl")
+    assets = fold_by_id(load_jsonl("assets.jsonl"), "assets.jsonl")
+    hypotheses = fold_by_id(load_jsonl("hypotheses.jsonl"), "hypotheses.jsonl")
+    candidates = fold_by_id(load_jsonl("candidates.jsonl"), "candidates.jsonl")
+    findings = fold_by_id(load_jsonl("findings.jsonl"), "findings.jsonl")
 
     in_scope_assets = [a for a in assets if a.get("in_scope") is True]
     ambiguous_assets = [a for a in assets if a.get("in_scope") not in (True, False)]
@@ -83,7 +113,8 @@ def main():
                 f"ainda não é final (ruled_out ou candidate)."
             )
 
-    # 3) duplicatas de hipótese
+    # 3) duplicatas de hipótese (ids diferentes cobrindo a mesma coisa —
+    #    sinal de que o particionamento entre subagents paralelos vazou)
     seen = {}
     for h in hypotheses:
         key = (h.get("asset_id"), h.get("family"), h.get("technique"))
@@ -92,7 +123,8 @@ def main():
         if len(ids) > 1:
             warnings.append(
                 f"Hipóteses duplicadas para asset={key[0]} family={key[1]} "
-                f"technique={key[2]}: {ids}"
+                f"technique={key[2]}: {ids} — confira o particionamento entre "
+                f"subagents paralelos."
             )
 
     # 4) candidatos esperando verificação há muito tempo
@@ -114,7 +146,7 @@ def main():
                 f"{'(timestamp inválido/ausente)' if age_days is None else f'há {age_days:.1f} dias'}."
             )
 
-    # 5) findings: campos obrigatórios e estabilidade
+    # 5) findings: campos obrigatórios, estabilidade e PoC em disco
     repo_root = os.path.dirname(STATE_DIR)
     for f in findings:
         missing = [k for k in REQUIRED_FINDING_FIELDS if not f.get(k)]
@@ -143,7 +175,7 @@ def main():
             f"não decidido (in_scope deveria virar true/false)."
         )
 
-    # Regenera visões humanas
+    # Regenera visões humanas a partir do estado já dobrado
     write_assets_md(assets)
     write_findings_summary_md(findings)
 

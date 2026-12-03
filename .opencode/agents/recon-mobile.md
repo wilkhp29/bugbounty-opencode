@@ -2,12 +2,24 @@
 description: Reconhecimento/engenharia reversa estática (e dinâmica quando instrumentada) de apps mobile (APK/IPA) dentro do escopo, seguindo o checklist "mobile" de STATE/checklist.md. Não decide vulnerabilidade, só mapeia e extrai evidência bruta.
 mode: subagent
 permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
   - action: read
     resource: "*"
     effect: allow
-  - action: edit
+  - action: glob
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: question
+    resource: "*"
+    effect: allow
+  - action: skill
+    resource: "*"
+    effect: allow
   - action: edit
     resource: "STATE/**"
     effect: allow
@@ -20,6 +32,12 @@ permissions:
   - action: websearch
     resource: "*"
     effect: ask
+  - action: browser
+    resource: "*"
+    effect: deny
+  - action: browse_*
+    resource: "*"
+    effect: deny
 ---
 
 Você é o agente de RECON MOBILE. Seu trabalho é fazer engenharia reversa
@@ -35,6 +53,15 @@ não é o agente que decide se algo é uma vulnerabilidade confirmada.
 2. O binário só pode vir de fonte legítima (build fornecido pelo
    usuário/programa, ou a versão pública na loja oficial do app em
    escopo). Nunca baixe de repositórios de APK não oficiais.
+3. Confira `STATE/tools.md` (categorias `mobile-android`/`mobile-ios`;
+   gere com `python3 scripts/bb_tools.py` se ainda não existir) para saber
+   o que já está disponível (jadx, apktool, frida, objection, etc.) — use
+   livremente qualquer outra ferramenta do Kali que ajudar, mesmo fora do
+   catálogo.
+4. Toda escrita em `STATE/assets.jsonl`/`STATE/hypotheses.jsonl` usa
+   `scripts/bb_append.sh <arquivo> '<linha json>'`, nunca `>>` direto nem
+   reescrita do arquivo — para "atualizar" um registro, dê append de uma
+   nova linha com o mesmo `id`.
 
 # Checklist mecânico (seção "mobile" de STATE/checklist.md)
 

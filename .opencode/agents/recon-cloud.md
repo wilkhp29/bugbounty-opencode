@@ -2,12 +2,24 @@
 description: Reconhecimento de exposição de infraestrutura em nuvem (buckets públicos, subdomain takeover, painéis expostos, SSRF para metadados de nuvem) dentro do escopo, seguindo o checklist "cloud" de STATE/checklist.md. Não decide vulnerabilidade, só mapeia.
 mode: subagent
 permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
   - action: read
     resource: "*"
     effect: allow
-  - action: edit
+  - action: glob
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: question
+    resource: "*"
+    effect: allow
+  - action: skill
+    resource: "*"
+    effect: allow
   - action: edit
     resource: "STATE/**"
     effect: allow
@@ -20,6 +32,12 @@ permissions:
   - action: websearch
     resource: "*"
     effect: ask
+  - action: browser
+    resource: "*"
+    effect: deny
+  - action: browse_*
+    resource: "*"
+    effect: deny
 ---
 
 Você é o agente de RECON CLOUD. Foca em erros de configuração de
@@ -35,7 +53,12 @@ além do mínimo necessário para provar exposição.
    exposto, mesmo que a permissão pareça permitir. Confirmar leitura (ex.:
    listar o conteúdo, ler um objeto não sensível) já é prova suficiente —
    não é necessário ir além.
-3. Para SSRF visando metadados de nuvem (ex. `169.254.169.254`), pare assim
+3. Confira `STATE/tools.md` (categoria `cloud`; gere com
+   `python3 scripts/bb_tools.py` se ainda não existir) — use livremente
+   qualquer outra ferramenta do Kali que ajudar, mesmo fora do catálogo.
+   Toda escrita em `STATE/assets.jsonl`/`STATE/hypotheses.jsonl` usa
+   `scripts/bb_append.sh <arquivo> '<linha json>'`, nunca `>>` direto.
+4. Para SSRF visando metadados de nuvem (ex. `169.254.169.254`), pare assim
    que confirmar que a aplicação fez a requisição e, se possível, que
    retornou algo do endpoint de metadados — não é necessário extrair e
    usar uma credencial de verdade para "provar mais". Se uma credencial

@@ -54,6 +54,58 @@ técnica/ferramenta precisa aparecer no log.
 - [ ] segredos vazados em repositórios públicos/artefatos de build
   associados ao alvo
 
-> Se uma técnica não se aplica (ex. alvo não tem app mobile), registre no
-> log `N/A: <motivo>` — isso também conta como "tentado" para o lint, mas
-> fica registrado, não desaparece.
+## internal (pentest de rede interna / Active Directory)
+- [ ] descoberta de host vivo na rede interna (nmap/masscan/rustscan por
+  range autorizado)
+- [ ] enumeração de serviços e versões por host vivo
+- [ ] enumeração SMB/NetBIOS (shares, null session, `enum4linux`/`smbmap`)
+- [ ] enumeração LDAP/AD (usuários, grupos, política de senha, trusts —
+  `ldapsearch`/`bloodhound-python`/`crackmapexec`)
+- [ ] coleta de grafo de AD para análise de caminho de ataque
+  (BloodHound-style collection, se autorizado)
+- [ ] Kerberoasting / AS-REP roasting (contas com SPN / sem pre-auth)
+- [ ] spray de senha com lockout policy respeitada (nunca força bruta
+  agressiva sem checar política de bloqueio de conta antes)
+- [ ] reuso de credencial entre hosts (pass-the-hash/pass-the-ticket, só
+  com credencial já obtida de forma legítima no engajamento)
+- [ ] checagem de escalação de privilégio local em cada host comprometido
+  (serviços mal configurados, tarefas agendadas, ACLs de arquivo, token
+  privileges)
+- [ ] mapeamento de caminho de movimento lateral até o objetivo do
+  engajamento (ex. Domain Admin, acesso a um sistema crítico específico)
+
+## ctf-pwn (exploração de binário)
+- [ ] identificação do binário/arquitetura (`file`, `checksec`)
+- [ ] mapeamento de proteções (NX, ASLR, PIE, canary, RELRO) e como cada
+  uma afeta a estratégia de exploração
+- [ ] análise estática (`objdump`/`radare2`/`ghidra`) das funções
+  relevantes (busca por overflow, format string, use-after-free)
+- [ ] confirmação dinâmica do bug com `gdb`/`pwndbg` (crash controlado,
+  offset exato até o EIP/RIP ou equivalente)
+- [ ] construção do payload/exploit (ROP chain, shellcode, format string,
+  etc. conforme a proteção presente)
+- [ ] teste do exploit contra o binário local antes de tentar contra o
+  serviço remoto do desafio
+
+## ctf-crypto
+- [ ] identificação do esquema/algoritmo usado (clássico, RSA, AES, custom)
+- [ ] checagem de parâmetros fracos conhecidos (RSA: expoente pequeno,
+  módulo compartilhado, primos próximos; AES: modo inseguro, IV
+  reutilizado; XOR: chave curta/repetida)
+- [ ] tentativa com ferramentas de identificação automática antes de
+  implementar ataque manual
+- [ ] implementação do ataque específico identificado, com verificação do
+  resultado antes de submeter
+
+## ctf-forensics-stego
+- [ ] identificação de tipo de arquivo real vs extensão (`file`, `binwalk`)
+- [ ] extração de dados embutidos/arquivos escondidos (`binwalk -e`,
+  `foremost`, `steghide`, `zsteg`, `exiftool` para metadados)
+- [ ] análise de imagem de memória/disco se fornecida (`volatility`)
+- [ ] análise de captura de rede se fornecida (`wireshark`/`tshark`,
+  reconstrução de stream/arquivo transferido)
+
+> Se uma técnica não se aplica (ex. alvo não tem app mobile, ou o desafio
+> de CTF não é da categoria pwn), registre no log `N/A: <motivo>` — isso
+> também conta como "tentado" para o lint, mas fica registrado, não
+> desaparece.
