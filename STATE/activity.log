@@ -1,0 +1,4 @@
+# Log de atividade
+
+Uma linha por rodada de qualquer agente, formato:
+[timestamp] agente | o que rodou | resultado resumido
