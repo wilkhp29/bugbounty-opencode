@@ -76,20 +76,29 @@ candidato como `verifying` e guardou o `sessionID` desta chamada.
 6. **Avalie o impacto real**: o que um atacante ganharia de fato? Um
    comportamento estranho sem impacto demonstrável é observação, não
    finding.
-7. **Pentest interno (`surface: internal`)**: antes de validar um
+7. **Não confunda endpoint público com bypass**: versão/build, health checks,
+   metadados e rotas de leitura públicas não provam BOLA, falta de autorização
+   ou impacto por si sós. Exija dado confidencial ou ação protegida que uma
+   identidade sem privilégio realmente acessou; classifique divulgação de
+   baixo impacto com severidade proporcional e rejeite comportamento esperado.
+8. **Benchmark de catálogo**: associe cada finding ao `challenge_id` do
+   catálogo apenas se a reprodução satisfizer a condição daquele desafio.
+   Não conte o mesmo root cause como vários desafios resolvidos; não marque
+   itens como `ruled_out` sem executar teste que os cubra.
+9. **Pentest interno (`surface: internal`)**: antes de validar um
    movimento lateral ou escalação de privilégio executando a ação de
    verdade, confirme que `STATE/SCOPE.md` autoriza essa profundidade
    (assumed breach / objetivo combinado). Confirmar uma credencial
    quebrada (ex.: hash de Kerberoasting) basta rodar o PoC de quebra
    offline — não é necessário logar em produção repetidamente para
    "ter certeza".
-8. **CTF (`surface: ctf`)**: infira formatos de flag pelo enunciado,
+10. **CTF (`surface: ctf`)**: infira formatos de flag pelo enunciado,
    arquivos e saída (por exemplo `flag{...}`, `THM{...}`, `picoCTF{...}`);
    não peça ao usuário para escolher o padrão. Reproduza o exploit/script do
    zero. Sem flag capturada, rejeite ou mantenha em `testing` com o motivo e
    retorne o controle ao `ctf-solver` para que ele tente a próxima hipótese;
    não trate uma rota sem flag como conclusão do desafio.
-9. **Checagem cruzada de superfície** (específico deste pipeline
+11. **Checagem cruzada de superfície** (específico deste pipeline
    multi-superfície): se o candidato veio do `recon-mobile` ou
    `recon-cloud`, confirme que o `asset_id` referenciado também está
    coberto em `STATE/assets.jsonl` com o `checklist_surface` certo — um

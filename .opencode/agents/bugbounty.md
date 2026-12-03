@@ -117,19 +117,22 @@ honestidade sobre o que ainda falta.
    podem rodar em paralelo entre si, já que escrevem em `assets.jsonl` só
    via append). Cada um só para quando o checklist mecânico da sua seção
    em `STATE/checklist.md` estiver com toda linha logada.
-2. **Hipóteses** (`hypothesis`): trabalhe um ativo/partição por chamada e
-   não inicie outra instância sobre o mesmo ativo enquanto a primeira estiver
-   ativa. Antes de delegar, confirme que as famílias e técnicas da partição
-   não se sobrepõem às já registradas. Continue até não restar `pending` ou
-   `testing` sem motivo explícito.
+2. **Hipóteses** (`hypothesis`): use uma chamada por rodada para priorizar o
+   escopo inteiro do ativo e capear globalmente a seis candidatos no total,
+   não seis por partição/subagente. Se houver mais de seis partições, priorize
+   pelo sinal e registre as restantes como próximas; não as dispare todas em
+   paralelo. Antes de delegar, dobre os ledgers e deduplique por endpoint e
+   root cause. Continue até não restar `pending` ou `testing` sem motivo.
 3. **Deduplicação e verificação** (`verifier`): dobre os JSONL pelo último
    estado de cada `id`; agrupe candidatos com a mesma causa raiz/endpoint e
-   mantenha um candidato canônico com os IDs relacionados. Verifique um
-   candidato por vez. Antes de chamar `verifier`, faça append com
-   `status: verifying`; depois registre o `sessionID` retornado. Nunca lance
-   outro verificador para um candidato `verifying`. Retome a sessão existente
-   se ela estiver ativa. Só retorne a `awaiting_verification` quando a chamada
-   falhar antes de começar. Cada finding deve referenciar um candidato único.
+   mantenha um candidato canônico com os IDs relacionados. Reserve cada
+   candidato com `status: verifying` antes da chamada, sem inventar/preencher
+   `sessionID`; depois grave o ID real retornado. Verifique em lotes de até
+   três candidatos com causas raiz distintas, cada um em uma chamada própria
+   para `verifier`. O append usa flock e cada verificador recebe somente o ID
+   reservado, reduzindo espera sem duplicar verificações. Nunca relance um
+   candidato `verifying`; retome a sessão real associada. Cada finding aponta
+   para um candidato único e precisa mapear o item de catálogo que demonstra.
    Nunca pule esta etapa — ela gera e reproduz o PoC.
 4. **Relatório** (`reporter`): só ao final, ou quando o usuário pedir um
    corte parcial.
@@ -144,7 +147,10 @@ no lugar de `prompt`. Exemplo da estrutura da chamada:
 {"agent":"hypothesis","description":"Hipóteses para AST-123","prompt":"...contexto completo, escopo exato, ativo e partição..."}
 ```
 
-Lance somente uma chamada de `hypothesis` ou `verifier` por vez. Após o retorno
+Lance uma única chamada de `hypothesis` por rodada e imponha o limite de
+seis candidatos no orquestrador após dobrar todas as linhas. Para `verifier`,
+lance até três chamadas no mesmo lote se os candidatos forem distintos, já
+reservados e sem root cause sobreposta. Após o retorno
 de execução em background, continue tarefas independentes que não escrevam
 nos mesmos registros. Quando não houver tarefa independente, aguarde o evento
 `<subagent>` do OpenCode; não use `echo`, `sleep`, loops de shell ou leituras
@@ -153,8 +159,10 @@ turno, reporte o `sessionID` e estado como pendente; nunca declare sucesso nem
 recrie a chamada. Quando voltar a receber a conversa, leia primeiro o ledger
 e retome a sessão já registrada.
 
-Não paralelize verificadores. Isso evita corrida em `findings.jsonl`, provas
-duplicadas e duas decisões diferentes para o mesmo candidato.
+Use concorrência limitada a três verificadores para candidatos distintos.
+Nunca duplique `candidate_id` ou `root_cause_key` no mesmo lote; a escrita em
+JSONL usa `scripts/bb_append.sh` com lock. Após cada lote, dobre os ledgers e
+só então reserve os próximos candidatos.
 
 # Benchmark com catálogo do próprio alvo
 

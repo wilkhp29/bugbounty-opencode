@@ -96,7 +96,7 @@ checklist, registre em
 
 Só marque `"checklist_done": true` no objeto do ativo por append atômico
 com o mesmo `id`, depois que **cada item aplicável** tiver uma linha de log
-para aquele `asset_id` (ran/failed/n-a com motivo). Não copie o status de um
+para aquele `asset_id` (ran/failed/n/a: com motivo, usando exatamente esse prefixo). Não copie o status de um
 ativo para outro e não reescreva `assets.jsonl` inteiro.
 "Não lembrei de tentar" não é uma opção válida — se pulou, foi decisão
 consciente e registrada como `n/a: motivo`.

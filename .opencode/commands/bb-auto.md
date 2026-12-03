@@ -17,9 +17,9 @@ ir mais fundo):
    disponível no ambiente).
 2. Recon: `recon` para web/API, e `recon-mobile`/`recon-cloud` só para o
    que estiver de fato em escopo.
-3. Hipóteses: use uma instância `hypothesis` por vez e por partição
-   explicitamente disjunta. Leia os registros depois que ela retornar antes
-   de iniciar a próxima.
+3. Hipóteses: use uma instância `hypothesis` por rodada, cobrindo o ativo e
+   partições priorizadas em ordem, sem ultrapassar seis candidatos agregados.
+   Leia/deduplique os registros antes da próxima rodada.
 4. Verificação: dobre `candidates.jsonl` pelo último estado, deduplique por
    causa raiz e verifique um candidato por vez. Marque-o `verifying` antes
    da chamada e guarde o `sessionID`; retome essa sessão em vez de iniciar

@@ -93,6 +93,8 @@ mesmo que não esteja catalogada.
 | "Esgotar recon" = impressão do agente | Checklist mecânico (`STATE/checklist.md`) com item nomeado + log obrigatório em `STATE/activity.log`; `bb_lint.py` barra o avanço se faltar item |
 | Só web/API genérico | 4 superfícies: web, API, **mobile** (engenharia reversa estática de APK/IPA) e **cloud** (buckets, subdomain takeover, SSRF de metadados, painéis expostos) |
 | "Confirmado" dependia só do verifier se autoavaliar | `bb_lint.py` exige campos obrigatórios + `stability_runs >= 2` nos findings, senão bloqueia |
+| Verificadores seriais atrasavam o ciclo e candidatos redundantes consumiam a janela | até 3 verificadores em paralelo para causas distintas; hipótese priorizada uma rodada por vez, com teto agregado de 6 candidatos |
+| Informação pública podia virar falso positivo de controle de acesso | verifier precisa provar dado confidencial ou ação protegida; versão/build pública não basta |
 | Sem detecção de duplicata | `bb_lint.py` aponta hipóteses duplicadas (mesmo ativo+família+técnica) |
 | `/bb-status` = o agente resume de cabeça | `/bb-status` e `/bb-lint` rodam o script e mostram o veredito objetivo |
 | Finding confirmado sem forma fácil de retestar | Todo finding exige um **PoC reexecutável** em `STATE/pocs/FIND-<id>.<ext>` (`poc_path` obrigatório e o script confere que o arquivo existe de verdade); `/bb-poc` reexecuta para retestar depois de uma correção |

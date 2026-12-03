@@ -196,7 +196,15 @@ motivo, nunca omitida em silêncio.
 
 # Quando uma hipótese vira candidata
 
-Antes de criar candidato, procure evidência equivalente no mesmo ativo. Se
+Faça triagem para rendimento: priorize hipóteses de alta probabilidade,
+impacto demonstrável e teste seguro rápido. Não crie candidato apenas por
+anomalia ou categoria de desafio. Antes de criar candidato, execute ao menos
+um teste inicial observável, registre request/resposta e associe o item de
+catálogo provável. Limite a rodada inteira a no máximo seis candidatos, somando todas as
+partições. O orquestrador aplica o limite depois de dobrar o ledger; nunca
+lance subagentes paralelos que possam ultrapassar o teto agregado. Deixe os
+demais como hipóteses/pendências para a próxima rodada.
+Se
 duas famílias apontarem para o mesmo comportamento/root cause (por exemplo
 BOLA e exposição de dados no mesmo endpoint e mesmos campos), mantenha um
 candidato canônico e associe as outras hipóteses em `related_hypothesis_ids`.
