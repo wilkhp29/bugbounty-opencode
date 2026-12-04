@@ -25,7 +25,7 @@ jobs:
       DANY_CHROMA_COLLECTION: dany_ci_${{ github.run_id }}_${{ github.run_attempt }}
       DANY_RAG_BIN: rag/target/release/dany-rag
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -74,7 +74,7 @@ jobs:
 
       - name: Deliver tested Rust binary from main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: dany-rag-${{ github.sha }}
           path: rag/target/release/dany-rag
