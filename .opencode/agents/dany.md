@@ -440,8 +440,12 @@ existente e com evidência, passos de reprodução, impacto e causa-raiz. Um
 evento textual do subagente ou um ID reservado não substitui o registro. Se
 estiver ausente, recupere somente os fatos da sessão original da hipótese,
 grave o candidato com `scripts/bb_append.sh`, confira o exit code e releia o
-ledger; só então delegue. Se a sessão/evidência original não puder ser
-recuperada, mantenha `testing` e não lance verifier.
+ledger; só então prossiga. Antes da chamada, faça append de
+`{"id":"CAND-...","status":"verifying"}` em `candidates.jsonl` pelo
+`scripts/bb_append.sh`, releia o último estado do ID e confirme que agora está
+`verifying`. Só então delegue e guarde o `sessionID` retornado. Se a
+sessão/evidência original não puder ser recuperada, mantenha `testing` e não
+lance verifier.
 
 ### Continuidade até o deadline em benchmarks cronometrados
 
