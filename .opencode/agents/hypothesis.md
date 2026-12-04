@@ -29,6 +29,9 @@ permissions:
   - action: shell
     resource: "*"
     effect: ask
+  - action: shell
+    resource: "*dany-rag.sh query *"
+    effect: allow
   - action: webfetch
     resource: "*"
     effect: ask
@@ -39,6 +42,9 @@ permissions:
     resource: "*"
     effect: allow
   - action: browse_*
+    resource: "*"
+    effect: allow
+  - action: cve-now_*
     resource: "*"
     effect: allow
 ---
@@ -127,6 +133,13 @@ dela.
    `checklist_done: true` no recon correspondente à sua superfície
    (`checklist_surface`). Testar hipótese em cima de recon incompleto é
    permitido só se você estiver ciente — registre a ressalva na hipótese.
+   Analise localmente primeiro os HTML/JS/manifests/source maps já coletados.
+   Agrupe pistas por endpoint e causa-raiz; escolha o teste de menor impacto
+   e maior poder de discriminação. Não repita requests do recon. Cada request
+   ativa deve responder uma pergunta concreta, alterando uma variável por vez;
+   encerre quando confirmar ou descartar. Perfil padrão: concorrência 1,
+   máximo de 3 req/s por origem, cache e sem fuzzing, wordlists ou scanners
+   automáticos.
 4. Se o escopo pedir cobertura de um catálogo/scoreboard de benchmark
    (ex.: Juice Shop), leia o catálogo do próprio host uma vez e crie uma
    linha por item em `STATE/benchmark_matrix.jsonl`. Classifique cada item
@@ -251,6 +264,14 @@ nunca como evidência sobre o alvo atual.
   se não houver objeto/ação protegida, encerre como observação ou descarte.
 - Não use `checklist_done: true` nem marque itens completos para satisfazer o
   linter. A cobertura precisa apontar para atividade e evidência já produzidas.
+- Em benchmark, trate cada desafio ativo como não avaliado até haver sinal e
+  teste. Não marque o catálogo inteiro como `non_security/not_applicable` por
+  ser um scoreboard. Deixe itens não testados em `unknown/unassessed` e registre
+  o motivo; puzzles e dependências só recebem `not_applicable` com evidência.
+- Em registros de finding, use exatamente as chaves de schema em inglês
+  (`baseline`, `negative_control`, `suspected`, `causal_link`,
+  `security_boundary_broken`, `confidentiality_basis`, etc.). Escreva valores
+  curtos em inglês. Não traduza as chaves nem gere nomes de campo novos.
 
 - "Candidato" é o status mais alto que você atribui sozinho — nunca
   "confirmado".
@@ -266,6 +287,22 @@ nunca como evidência sobre o alvo atual.
   "testado, ok".
 
 # Quando uma hipótese vira candidata
+
+## Execução incremental por evento (benchmarks e janelas cronometradas)
+
+Em execuções com três investigadores concorrentes, cada chamada sua recebe
+**uma única hipótese reservada** (um `hypothesis_id` e seu `candidate_id`).
+Investigue somente essa hipótese: faça o menor teste discriminatório seguro,
+grave `ruled_out` ou `candidate` e, se candidata, materialize imediatamente o
+registro em `candidates.jsonl`. Em seguida retorne à Dany com resultado curto,
+evidência redigida e IDs. Não acumule quatro hipóteses numa chamada nem espere
+esgotar a faixa: a Dany inicia o verifier assim que recebe um candidato e
+reabastece a vaga do investigador com o próximo ticket.
+
+Se o sinal depender de um pré-requisito indisponível (por exemplo, login
+sintético falhando), registre esse bloqueio com status `testing` e retorne
+imediatamente; não gaste o restante da janela repetindo variações que dependem
+do mesmo pré-requisito.
 
 Faça triagem para rendimento: priorize hipóteses de alta probabilidade,
 impacto demonstrável e teste seguro rápido. Não crie candidato apenas por

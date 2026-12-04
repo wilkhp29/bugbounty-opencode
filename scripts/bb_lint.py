@@ -366,13 +366,17 @@ def main():
         final_matrix = {"security": {"confirmed", "ruled_out"},
                         "non_security": {"not_applicable"},
                         "external_dependency": {"not_applicable"},
-                        "disabled": {"not_applicable"}}
+                        "disabled": {"not_applicable"},
+                        "unknown": {"unassessed"}}
+        unassessed_items = []
         for item in items:
             classification, status = item.get("classification"), item.get("status")
-            if classification == "unknown" or classification not in final_matrix:
+            if classification not in final_matrix:
                 blocking.append(f"BENCH {item.get('id')}: classificação ausente ou unknown.")
             elif status not in final_matrix[classification]:
                 blocking.append(f"BENCH {item.get('id')}: {classification} ainda sem estado terminal válido ({status!r}).")
+            elif classification == "unknown" and status == "unassessed":
+                unassessed_items.append(item.get("id"))
             if not item.get("evidence"):
                 blocking.append(f"BENCH {item.get('id')}: evidência/justificativa ausente.")
             if classification == "security" and status == "confirmed":
@@ -381,6 +385,11 @@ def main():
                     blocking.append(f"BENCH {item.get('id')}: confirmed precisa referenciar candidate_id.")
                 elif candidate_by_id[candidate_id].get("status") != "verified" or not any(f.get("candidate_id") == candidate_id for f in findings):
                     blocking.append(f"BENCH {item.get('id')}: confirmação sem finding verificado para {candidate_id}.")
+        if unassessed_items:
+            warnings.append(
+                f"Benchmark parcialmente coberto: {len(unassessed_items)}/{len(items)} itens sem avaliação; "
+                "itens desconhecidos permanecem unassessed e não contam como não segurança."
+            )
 
     blocking.extend(DATA_ERRORS)
 
