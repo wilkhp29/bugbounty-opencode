@@ -7,6 +7,7 @@ does not solve challenges or issue state-changing requests.
 import argparse
 import json
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +56,9 @@ def main():
             dep_text = ",".join(str(d.get("name") or d.get("key") or d.get("id")) for d in deps)
             print(f"{c.get('id')}\t{c.get('key')}\t{c.get('category')}\tdifficulty={c.get('difficulty')}\tdeps={dep_text}")
             if args.hints:
+                # The local lab is still subject to the campaign's low-noise
+                # request ceiling. Space hint lookups below 3 requests/sec.
+                time.sleep(0.35)
                 hints = get_json(hints_url + urllib.parse.quote(str(c.get("id"))))
                 hint_rows = hints.get("data", []) if isinstance(hints, dict) else []
                 for h in hint_rows:
