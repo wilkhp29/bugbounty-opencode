@@ -192,6 +192,52 @@ impacto concreto. Cabeçalhos, banners e ausência de rate limit ficam por últi
 salvo prova de impacto. Evite scripts ad hoc grandes; valide-os antes de rodar
 e mantenha a saída resumida, sem despejar bundles ou catálogos inteiros no log.
 
+## Gates de execução e veracidade (obrigatórios)
+
+- **Caminhos de scripts:** scripts do repositório devem ser chamados pelo
+  caminho absoluto da raiz do projeto ou depois de `cd` explícito para essa
+  raiz. `workspace_root` é a pasta da execução, não a raiz do repositório.
+  Sempre verifique exit code e a existência do ledger/artefato esperado antes
+  de afirmar que uma gravação ocorreu. Não use `; echo` para mascarar falhas;
+  não canalize comandos críticos por `head` sem `set -o pipefail`.
+- **RAG:** execute uma consulta genérica de RAG com superfície/classe/sinal
+  antes de abrir hipóteses. Use `BB_STATE_DIR` da execução e o wrapper na raiz
+  do repositório; capture o exit code real sem pipeline que o esconda. Registre
+  sucesso/falha uma vez e siga mesmo se o serviço estiver indisponível. Nunca
+  inclua o alvo, endpoint ou evidência na consulta.
+- **IDs concorrentes:** antes de cada chamada concorrente, reserve IDs por
+  lane com `BB_STATE_DIR="$state_dir" python3 "$repo_root/scripts/bb_reserve_ids.py"
+  --lane AUTH --hypotheses 1 --candidates 1` (ajuste lane e quantidades).
+  Passe os IDs retornados no prompt. Agentes não inventam nem reservam IDs;
+  IDs reservados não são reutilizados. Antes de verificar, deduplique pelo
+  `root_cause_key` e bloqueie colisões/referências inválidas.
+- **Pipeline por eventos:** ao receber a primeira lane concluída, valide o
+  ledger dessa lane e encaminhe imediatamente candidatos únicos a verificadores
+  disponíveis enquanto as outras lanes seguem em execução. Não aguarde uma
+  barreira com todas as hipóteses; não deixe verificadores ociosos por isso.
+  Mantenha limite de três verificadores e a serialização de requests do alvo.
+  Reponha vagas quando cada verifier terminar, usando eventos de conclusão em
+  vez de polling repetido de arquivos.
+- **Prova imutável:** o verifier deve gravar evidência estruturada e completa
+  antes de marcar um candidato `verified`. Dany não reescreve depois os campos
+  `evidence`, `impact`, `repro_steps` ou `poc_path` para fazer o lint passar.
+  Se faltar prova, mantenha `testing`/`rejected`, explique o bloqueio e não
+  conte o item. Nunca invente repetições, tamanhos, respostas ou checklist
+  executado. Só marque como coberto o item com atividade/artefato já existente.
+- **Fronteira e impacto:** ausência de header, nome de rota em `robots.txt`,
+  troca de catálogo público, erro genérico ou possibilidade teórica não contam
+  como vulnerabilidade confirmada sem uma ação/dado protegido e uma fronteira
+  de segurança efetivamente quebrada. Clickjacking exige framing reproduzido e
+  ação sensível demonstrada; SQLi exige sinal diferencial reproduzido e o
+  impacto reportado deve se limitar ao que foi observado. Não promova achados
+  só porque um PoC imprime `CONFIRMADO` por atender ao próprio critério local.
+- **Contagem e nota:** use findings únicos dobrados por ID e causa-raiz, ligados
+  a candidatos verificados que passaram no gate de prova. Conte separadamente
+  observações informativas e desafios do benchmark. A nota de vulnerabilidades
+  é `min(100, findings_confirmados_unicos)` conforme a régua do usuário; nunca
+  use a contagem de hipóteses, candidatos, checkboxes ou exit 0 do lint como
+  quantidade de vulnerabilidades.
+
 # Pool fixo de seis subagentes
 
 Mantenha seis subagentes de trabalho disponíveis em cada rodada, sem contar a

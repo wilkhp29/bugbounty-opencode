@@ -20,6 +20,8 @@ Aponta, de forma determinística (sem depender de um LLM se autoavaliar):
   - candidatos verificados sem finding, ou findings sem candidato verificado
   - root causes duplicados e findings distintos para o mesmo candidato
   - findings com campos obrigatórios faltando, estabilidade insuficiente ou PoC ausente
+  - findings sem comparação reproduzível (baseline, controle negativo, suspeito),
+    vínculo causal, impacto observável e alternativas benignas testadas
   - catálogo de benchmark incompleto ou com itens sem classificação/resultado final
 
 Saída: resumo legível + exit code 0 (tudo ok) ou 1 (há pendências
@@ -161,7 +163,10 @@ def main():
     assets = fold_by_id(load_jsonl("assets.jsonl"), "assets.jsonl")
     hypotheses = fold_by_id(load_jsonl("hypotheses.jsonl"), "hypotheses.jsonl")
     candidates = fold_by_id(load_jsonl("candidates.jsonl"), "candidates.jsonl")
-    findings = fold_by_id(load_jsonl("findings.jsonl"), "findings.jsonl")
+    all_findings = fold_by_id(load_jsonl("findings.jsonl"), "findings.jsonl")
+    # Keep rejected records as an audit trail, but do not count them as active
+    # findings or link them to a candidate's verified state.
+    findings = [f for f in all_findings if f.get("status") != "rejected"]
 
     sections = read_checklist_sections()
     activity_items = read_activity_items()
@@ -276,6 +281,42 @@ def main():
         missing = [k for k in REQUIRED_FINDING_FIELDS if not f.get(k)]
         if missing:
             blocking.append(f"FIND {f.get('id')}: campos faltando: {missing}")
+        # Um finding precisa documentar os controles e o resultado observado,
+        # não apenas uma conclusão textual. Aceitamos aliases para preservar
+        # compatibilidade entre os agentes/versões do schema.
+        evidence = f.get("evidence") if isinstance(f.get("evidence"), dict) else {}
+        proof_groups = {
+            "baseline": ("baseline", "control", "normal_result"),
+            "controle_negativo": ("negative_control", "negative", "control_negative"),
+            "condicao_suspeita": ("suspected", "positive_result", "observed_result", "reproduction"),
+            "nexo_causal": ("causal_link", "attacker_control", "control_demonstration"),
+            "fronteira_de_seguranca": ("security_boundary_broken", "protected_resource_result", "unauthorized_effect"),
+        }
+        for label, aliases in proof_groups.items():
+            if not any(evidence.get(key) for key in aliases):
+                blocking.append(f"FIND {f.get('id')}: evidence precisa registrar {label} (aliases aceitos: {', '.join(aliases)}).")
+        benign = f.get("benign_explanations_ruled_out")
+        if not isinstance(benign, list) or not benign or not all(isinstance(x, str) and x.strip() for x in benign):
+            blocking.append(f"FIND {f.get('id')}: benign_explanations_ruled_out precisa listar explicações benignas testadas e descartadas.")
+        impact = f.get("impact")
+        if not isinstance(impact, str) or len(impact.strip()) < 20:
+            blocking.append(f"FIND {f.get('id')}: impact precisa descrever uma consequência de segurança concreta e observada.")
+        # Algumas observações comuns não demonstram vulnerabilidade sozinhas.
+        # Exija evidência adicional específica antes de contá-las como finding.
+        finding_class = normalize_label(f.get("class", ""))
+        if finding_class in {"clickjacking", "ui redressing"}:
+            if not evidence.get("browser_framing_result"):
+                blocking.append(f"FIND {f.get('id')}: clickjacking exige resultado de framing reproduzido no navegador.")
+            if not evidence.get("victim_action"):
+                blocking.append(f"FIND {f.get('id')}: clickjacking exige ação sensível demonstrada no contexto enquadrado.")
+        if finding_class in {"file exposure", "information disclosure", "informational disclosure"}:
+            if not evidence.get("confidentiality_basis"):
+                blocking.append(f"FIND {f.get('id')}: exposição exige explicar por que o conteúdo não é público.")
+            if not evidence.get("protected_resource_result"):
+                blocking.append(f"FIND {f.get('id')}: exposição exige resultado reproduzido de acesso a recurso protegido.")
+        if finding_class in {"security misconfiguration", "missing security headers"}:
+            if not evidence.get("demonstrated_exploitation"):
+                blocking.append(f"FIND {f.get('id')}: header ausente sozinho não basta; registre exploração observada.")
         candidate_id = f.get("candidate_id")
         if candidate_id:
             if candidate_id in findings_by_candidate and findings_by_candidate[candidate_id] != f.get("id"):
@@ -398,7 +439,10 @@ def write_findings_summary_md(findings):
         lines.append("Nenhum finding confirmado ainda.")
     for f in findings:
         lines.append(f"## {f.get('id')}: {f.get('title')}")
-        lines.append(f"- Severidade: {f.get('severity')}")
+        severity = str(f.get('severity', ''))
+        critical = normalize_label(severity) in {"critical", "critica", "critico"}
+        marker = "🩸 " if critical else ""
+        lines.append(f"- Severidade: {marker}{severity}")
         lines.append(f"- Classe: {f.get('class')}")
         lines.append(f"- Ativo: {f.get('asset_id')}")
         lines.append(f"- Estabilidade (execuções): {f.get('stability_runs')}")

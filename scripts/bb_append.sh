@@ -42,6 +42,17 @@ if os.path.exists(path):
                     raise SystemExit(f'{path}:{number}: invalid existing JSONL: {exc}')
                 if row.get('id') == patch['id']:
                     record.update(row)
+# Evidence is an audit record: once written, a finding's proof and conclusion
+# cannot be rewritten later to make a linter pass. Correct the candidate's
+# status/reason instead and preserve the original finding record.
+if os.path.basename(path) == 'findings.jsonl':
+    immutable = ('evidence', 'impact', 'repro_steps', 'stability_runs', 'poc_path')
+    for key in immutable:
+        if key in record and key in patch and record[key] != patch[key]:
+            raise SystemExit(
+                f"{path}: refusing to rewrite immutable finding field {key!r}; "
+                "keep the original evidence and update candidate status/reason"
+            )
 record.update(patch)
 with open(path, 'a', encoding='utf-8') as stream:
     stream.write(json.dumps(record, ensure_ascii=False) + '\n')

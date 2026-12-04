@@ -108,6 +108,14 @@ nunca omita um finding confirmado. Avise o usuário explicitamente antes de
 qualquer submissão a um programa real — isso é decisão humana, nada aqui
 envia nada automaticamente.
 
+Para a contagem e a nota, inclua apenas causas-raiz únicas confirmadas com
+fronteira de segurança e impacto observados. Não conte ausência de headers,
+clickjacking sem framing e ação sensível reproduzidos, enumeração de rotas por
+`robots.txt`, conteúdo público ou erro sem impacto além da própria mensagem.
+O exit 0 do lint valida consistência dos registros, não a validade semântica
+de cada finding. Liste observações informativas em seção separada e não some
+essas observações à nota de vulnerabilidades.
+
 # Formato por modo (`STATE/SCOPE.md` → "Modo da campanha")
 
 **bug_bounty** (padrão): o formato descrito acima, agrupado por

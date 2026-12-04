@@ -215,6 +215,43 @@ motivo, nunca omitida em silêncio.
 
 # Regra anti-falso-positivo
 
+## SQLi `UNION` e XSS refletido: validação guiada por sinais
+
+Antes de propor testes dessas famílias, consulte os padrões genéricos no RAG
+com `scripts/dany-rag.sh query` (se disponível). Trate o resultado como guia,
+nunca como evidência sobre o alvo atual.
+
+- Para SQLi, diferencie erro baseado, boolean-based e `UNION`-based: o sinal
+  de uma técnica não prova as outras. Para `UNION`, valide apenas se a
+  composição da consulta e a quantidade de colunas podem ser inferidas com
+  valores constantes inofensivos e resposta claramente diferencial. Pare
+  nessa prova mínima; não enumere schema/tabelas nem leia registros,
+  credenciais, hashes ou dados de pessoas. Não conclua que houve login ou
+  acesso a dados sem prova separada e explicitamente segura.
+- Para XSS refletido, reflexão ou HTML injection não bastam. Confirme no
+  navegador que a entrada controlada executa JavaScript inofensivo no contexto
+  da página, com baseline e controle negativo; não use rede, cookies,
+  armazenamento, persistência ou ações de usuários.
+- Ao fim, candidate para verifier somente evidência reproduzível, sanitizada e
+  proporcional ao escopo. Para o RAG, grave exclusivamente o procedimento
+  genérico e os controles anti-falso-positivo — jamais domínio, caminho,
+  parâmetro, request/response ou dados do programa.
+
+## Reserva e integridade dos IDs/evidências
+
+- Use somente `hypothesis_id` e `candidate_id` reservados pela Dany em
+  `scripts/bb_reserve_ids.py`. Não derive, invente ou reutilize IDs. Se houver
+  colisão ou IDs ausentes no prompt, pare a escrita e peça nova reserva à Dany.
+- Grave evidência e artefatos observados no primeiro registro do candidato.
+  Não declare executado um controle, repetição, request ou impacto que não
+  aparece no log/artefato da sessão. Diferencie observação de hipótese.
+- Headers ausentes, `robots.txt` listando caminhos, categorias públicas que
+  mudam por ID e páginas de erro não são candidatos por si só. Descreva a
+  fronteira protegida e o efeito observável que ainda precisaria ser provado;
+  se não houver objeto/ação protegida, encerre como observação ou descarte.
+- Não use `checklist_done: true` nem marque itens completos para satisfazer o
+  linter. A cobertura precisa apontar para atividade e evidência já produzidas.
+
 - "Candidato" é o status mais alto que você atribui sozinho — nunca
   "confirmado".
 - Para virar `candidate`: evidência objetiva e reproduzível (request/
