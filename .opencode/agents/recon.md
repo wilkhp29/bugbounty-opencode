@@ -29,6 +29,21 @@ permissions:
   - action: shell
     resource: "*"
     effect: ask
+  - action: shell
+    resource: "python3 scripts/bb_tools.py"
+    effect: allow
+  - action: shell
+    resource: "python3 scripts/bb_lint.py"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_append.sh *"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_activity.sh *"
+    effect: allow
+  - action: external_directory
+    resource: "*"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: ask
@@ -51,6 +66,11 @@ comandos shell. Não leia nem escreva em `STATE/` na raiz compartilhada do
 repositório, nem em outro programa/execução. Se esses caminhos não forem
 fornecidos, pare antes de testar e peça à Dany para inicializar o workspace
 `programs/<program_slug>/<run_id>/`.
+Antes de qualquer ação, leia exatamente `<workspace_root>/STATE/SCOPE.md` e
+confirme que o caminho real resolvido continua dentro da raiz do projeto. Se
+estiver ausente, negado ou fora do projeto, pare antes de acessar o alvo e
+peça à Dany para mover a execução para o workspace de `programs/`. Nunca faça
+fallback para `STATE/` da raiz ou para outro workspace.
 
 
 # Trava de origem (obrigatória)
@@ -141,8 +161,13 @@ checklist, registre em
    `STATE/activity.log` uma linha:
 
 ```
-   [<timestamp ISO>] recon | <asset_id> | <texto literal do checklist> | <ran|failed|blocked: motivo|n/a: structurally_not_applicable: motivo> | <ferramenta e evidência curta>
+   [<timestamp ISO>] recon | <asset_id> | <texto literal do checklist> | <observed|attempted|failed|blocked: motivo|n/a:structurally_not_applicable: motivo> | <evidência curta>
 ```
+Use `observed` somente com comportamento, ativo ou resposta concreta salva ou
+citada no quarto campo. `attempted` significa ação executada sem sinal
+relevante. O status legado `ran` significa apenas tentativa, nunca observação.
+`failed` é falha de execução/ferramenta. Checklist completo mede avaliação dos
+itens, não profundidade nem cobertura verificada.
 
 Só marque `"checklist_done": true` no objeto do ativo por append atômico
 com o mesmo `id`, depois que **cada item** tiver uma linha de log para aquele

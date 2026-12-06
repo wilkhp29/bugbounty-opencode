@@ -99,6 +99,20 @@ uma execução nova, use `mkdir` exclusivo e confira que o destino não existe
 antes de criar qualquer arquivo, para evitar que duas sessões concorrentes
 compartilhem acidentalmente os mesmos ledgers.
 
+Determine a raiz do projeto pelo diretório de trabalho e resolva o workspace
+para um caminho absoluto dentro de `<repo_root>/programs/`. Valide a contenção
+antes de criar arquivos. Se um workspace legado estiver fora da raiz ou for
+negado, migre estado e helpers para o workspace local preservando o `run_id`,
+atualize o caminho em `SCOPE.md` e só então inicie os subagentes. Nunca faça
+fallback para `STATE/` compartilhado.
+
+As permissões de cada subagente são independentes das permissões da Dany no
+OpenCode V2. Inclua em cada prompt `repo_root`, `workspace_root`, `STATE_DIR`,
+`SCOPE.md` absoluto e `workdir`. Helpers locais podem ser permitidos
+explicitamente; comandos shell arbitrários continuam sujeitos à aprovação
+interativa. Se execução sem interação não puder aprovar um comando, registre
+o bloqueio e não afirme que a etapa foi concluída.
+
 # Browser integrado do OpenCode
 
 Use as ferramentas MCP `browse` já configuradas no OpenCode, que estão pareadas
@@ -325,7 +339,10 @@ verificadores confirmam findings. Nunca conte hipóteses, tentativas ou IDs
 duplicados como vulnerabilidades.
 
 Para o checklist, use `scripts/bb_activity.sh` com o texto literal do item em
-`STATE/checklist.md`. Registre `blocked: motivo` quando a tentativa foi
+`STATE/checklist.md`. Use `observed` apenas com evidência concreta no quarto
+campo; `attempted` significa que a etapa ocorreu sem sinal relevante. `ran`
+legado conta somente como tentativa. Registre `failed` quando a ferramenta
+falhar e `blocked: motivo` quando a tentativa foi
 impedida por 403/WAF, indisponibilidade ou limite; reserve `n/a:
 structurally_not_applicable: motivo` para itens realmente inaplicáveis pela
 arquitetura. `checklist_done` significa que todos os itens foram avaliados,
@@ -466,7 +483,10 @@ Quando a janela terminar, congele novos testes, aguarde somente verificadores
 já iniciados até o limite de fechamento definido no escopo e calcule a nota
 com achados distintos que tenham verifier, PoC executado e finding completo
 antes do prazo. Não dê crédito por linha de log, hipótese, finding sem PoC ou
-resultado posterior ao prazo.
+resultado posterior ao prazo. Não force estados terminais para limpar o lint:
+candidate sem conclusão permanece `testing` com motivo. Ao encerrar a janela,
+gere relatório parcial mesmo com lint bloqueado: findings confirmados no corpo,
+pendências e limitações em apêndice, sem promover hipótese a finding.
 
 1. **Recon** (chame `recon`/`recon-mobile`/`recon-cloud`/
    `recon-internal` conforme a superfície e o modo da campanha — essas
@@ -560,9 +580,12 @@ que demonstre ausência de impacto. Registre o catálogo e a contagem anunciada
 em `STATE/benchmark_matrix.jsonl` antes de testar. Esquema:
 
 ```json
-{"id":"catalog:juice-shop","record_type":"catalog","source":"http://127.0.0.1:3000/api/Challenges","expected_items":118,"timestamp":"<ISO>"}
-{"id":"challenge:1","record_type":"item","name":"...","category":"...","classification":"unknown","status":"unassessed","evidence":"Not assessed in this run yet"}
+{"id":"catalog:juice-shop","record_type":"catalog","source":"http://127.0.0.1:3000/api/Challenges","expected_items":118,"solved_scoreboard":0,"timestamp":"<ISO>"}
+{"id":"challenge:1","record_type":"item","name":"...","category":"...","classification":"unknown","status":"unassessed","scoreboard_solved":false,"evidence":"Not assessed in this run yet"}
 ```
+No encerramento, atualize o catálogo com o snapshot do scoreboard e cada item
+com `scoreboard_solved` lido no Juice Shop. Esses campos medem desafios
+concluídos, separados da classificação de segurança/finding.
 
 Para `security`, feche somente com `confirmed` (finding ligado a candidato
 verificado) ou `ruled_out` com teste/evidência. Use `not_applicable` e uma

@@ -134,10 +134,11 @@ def read_activity_items():
             if not metadata.startswith("recon"):
                 continue
             asset_id, item, result = cols[1], cols[2], cols[3].lower()
+            evidence = cols[4] if len(cols) >= 5 else ""
             if not asset_id or not item:
                 DATA_ERRORS.append(f"STATE/activity.log:{lineno}: falta asset_id ou item de checklist.")
                 continue
-            if result not in {"ran", "failed"} and not result.startswith(("blocked:", "n/a:structurally_not_applicable:")):
+            if result not in {"observed", "attempted", "ran", "failed"} and not result.startswith(("blocked:", "n/a:structurally_not_applicable:")):
                 DATA_ERRORS.append(f"STATE/activity.log:{lineno}: resultado de recon inválido: {result!r}.")
                 continue
             if result.startswith("blocked:") and len(result) <= 8:
@@ -146,9 +147,13 @@ def read_activity_items():
             if result.startswith("n/a:structurally_not_applicable:") and len(result) <= 35:
                 DATA_ERRORS.append(f"STATE/activity.log:{lineno}: n/a estrutural precisa de justificativa.")
                 continue
+            if result == "observed" and len(evidence) < 20:
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: observed precisa de evidência concreta (mínimo 20 caracteres).")
+                continue
             by_asset.setdefault(asset_id, []).append({
                 "item": normalize_label(item),
                 "result": result,
+                "evidence": evidence,
             })
     return by_asset
 
@@ -185,7 +190,16 @@ def main():
     asset_by_id = {a.get("id"): a for a in assets if a.get("id")}
     root_assets = []
     root_values = {}
-    recon_counts = {"ran": 0, "failed": 0, "blocked": 0, "structural_na": 0}
+    recon_counts = {
+        "observed": 0,
+        "attempted": 0,
+        "legacy_ran": 0,
+        "failed": 0,
+        "blocked": 0,
+        "structural_na": 0,
+        "missing": 0,
+    }
+    checklist_items = 0
     for a in in_scope_assets:
         aid = a.get("id")
         if a.get("type") == "endpoint":
@@ -208,7 +222,6 @@ def main():
                 f"ASSET {aid} ({a.get('value')}): checklist de recon "
                 f"não concluído (checklist_done != true)."
             )
-            continue
         surfaces = checklist_surfaces(a)
         if not surfaces:
             blocking.append(f"ASSET {aid}: declare checklist_surface ou checklist_surfaces.")
@@ -220,6 +233,7 @@ def main():
                 blocking.append(f"ASSET {aid}: superfície de checklist desconhecida ou vazia: {surface}.")
                 continue
             for expected in expected_items:
+                checklist_items += 1
                 key = normalize_label(expected)
                 matching = [entry for entry in logged if len(key) >= 12 and (
                     entry["item"] == key
@@ -227,22 +241,30 @@ def main():
                     or key.startswith(entry["item"][:48])
                 )]
                 if not matching:
+                    recon_counts["missing"] += 1
                     blocking.append(
                         f"ASSET {aid}: item de checklist sem evidência em activity.log: [{surface}] {expected}."
                     )
-                elif all(entry["result"].startswith("n/a:") for entry in matching):
-                    # Structural N/A is valid evidence of applicability analysis,
-                    # but stays distinct from a test that ran or was blocked.
-                    pass
-                # Report only checklist rows matched to declared surfaces.
-                for entry in matching:
-                    result = entry["result"]
-                    if result == "ran":
-                        recon_counts["ran"] += 1
+                else:
+                    # Count each checklist item once using its latest matching
+                    # log row. `ran` is legacy and means attempted, not observed.
+                    result = matching[-1]["result"]
+                    if result == "observed":
+                        recon_counts["observed"] += 1
+                    elif result == "attempted":
+                        recon_counts["attempted"] += 1
+                    elif result == "ran":
+                        recon_counts["legacy_ran"] += 1
                     elif result == "failed":
                         recon_counts["failed"] += 1
+                        blocking.append(
+                            f"ASSET {aid}: execução falhou para [{surface}] {expected}; corrija/reexecute ou explique a limitação."
+                        )
                     elif result.startswith("blocked:"):
                         recon_counts["blocked"] += 1
+                        blocking.append(
+                            f"ASSET {aid}: item de recon bloqueado para [{surface}] {expected}: {result[8:]}"
+                        )
                     elif result.startswith("n/a:"):
                         recon_counts["structural_na"] += 1
 
@@ -390,6 +412,28 @@ def main():
             blocking.append(
                 f"benchmark_matrix.jsonl: catálogo anuncia {catalogs[0].get('expected_items')} itens, mas há {len(items)} itens únicos."
             )
+        if catalogs:
+            catalog = catalogs[-1]
+            scoreboard_total = catalog.get("expected_items")
+            scoreboard_solved = catalog.get("solved_scoreboard")
+            has_item_snapshots = bool(items) and all(
+                isinstance(item.get("scoreboard_solved"), bool) for item in items
+            )
+            if scoreboard_solved is not None and (
+                not isinstance(scoreboard_solved, int)
+                or isinstance(scoreboard_solved, bool)
+                or not isinstance(scoreboard_total, int)
+                or isinstance(scoreboard_total, bool)
+                or scoreboard_solved < 0
+                or scoreboard_solved > scoreboard_total
+            ):
+                blocking.append("benchmark_matrix.jsonl: solved_scoreboard deve ser inteiro entre 0 e expected_items.")
+            elif isinstance(scoreboard_solved, int) and has_item_snapshots:
+                item_solved = sum(item["scoreboard_solved"] for item in items)
+                if item_solved != scoreboard_solved:
+                    blocking.append(
+                        f"benchmark_matrix.jsonl: solved_scoreboard={scoreboard_solved}, mas itens com scoreboard_solved=true somam {item_solved}."
+                    )
         final_matrix = {"security": {"confirmed", "ruled_out"},
                         "non_security": {"not_applicable"},
                         "external_dependency": {"not_applicable"},
@@ -428,15 +472,27 @@ def main():
     print(f"Ativos raiz: {len(root_assets)} (em escopo: {len(root_assets)}), "
           f"endpoints filhos: {sum(1 for a in in_scope_assets if a.get('type') == 'endpoint')}, "
           f"ambíguos: {len(ambiguous_assets)}")
-    checklist_total = sum(recon_counts.values())
-    checklist_observed = recon_counts["ran"] + recon_counts["failed"]
-    observed_pct = (100 * checklist_observed / checklist_total) if checklist_total else 0
-    print("Recon checklist: "
-          f"ran={recon_counts['ran']} failed={recon_counts['failed']} "
-          f"blocked={recon_counts['blocked']} structural_n/a={recon_counts['structural_na']}; "
-          f"observed-evidence={observed_pct:.1f}% (informational, blockers excluded)")
+    logged_items = checklist_items - recon_counts["missing"]
+    print("Recon checklist logs: "
+          f"logged={logged_items}/{checklist_items} missing={recon_counts['missing']}; "
+          f"agent_labeled_observed={recon_counts['observed']} "
+          f"attempted_no_signal={recon_counts['attempted']} "
+          f"legacy_ran={recon_counts['legacy_ran']} failed={recon_counts['failed']} "
+          f"blocked={recon_counts['blocked']} structural_n/a={recon_counts['structural_na']}. "
+          "Labels are self-reported; log completeness is not recon depth or verified coverage.")
     if os.path.isfile(matrix_path):
-        print(f"Benchmark: {len([x for x in matrix if x.get('record_type') == 'item'])} itens inventariados")
+        matrix_catalogs = [x for x in matrix if x.get("record_type") == "catalog"]
+        matrix_items = [x for x in matrix if x.get("record_type") == "item"]
+        if matrix_catalogs:
+            catalog = matrix_catalogs[-1]
+            total = catalog.get("expected_items")
+            solved = catalog.get("solved_scoreboard")
+            if isinstance(solved, int) and isinstance(total, int):
+                print(f"Benchmark scoreboard: solved={solved}/{total}; matrix items={len(matrix_items)} (separate from verified findings)")
+            else:
+                print(f"Benchmark matrix items: {len(matrix_items)} (scoreboard total not recorded)")
+        else:
+            print(f"Benchmark matrix items: {len(matrix_items)} (catalog record missing)")
     print(f"Hipóteses: {len(hypotheses)}  Candidatos: {len(candidates)}  "
           f"Findings confirmados: {len(findings)}")
     print()

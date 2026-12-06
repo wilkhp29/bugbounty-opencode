@@ -29,6 +29,21 @@ permissions:
   - action: shell
     resource: "*"
     effect: ask
+  - action: shell
+    resource: "python3 scripts/bb_tools.py"
+    effect: allow
+  - action: shell
+    resource: "python3 scripts/bb_lint.py"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_append.sh *"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_activity.sh *"
+    effect: allow
+  - action: external_directory
+    resource: "*"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: ask
@@ -51,6 +66,10 @@ comandos shell. Não leia nem escreva em `STATE/` na raiz compartilhada do
 repositório, nem em outro programa/execução. Se esses caminhos não forem
 fornecidos, pare antes de testar e peça à Dany para inicializar o workspace
 `programs/<program_slug>/<run_id>/`.
+Antes de agir, leia `<workspace_root>/STATE/SCOPE.md` e confirme que o caminho
+real continua dentro da raiz do projeto. Se ausente, negado ou externo, pare
+antes de acessar o alvo e peça à Dany para mover a execução para `programs/`;
+nunca use `STATE/` da raiz nem outro workspace como fallback.
 
 
 # Trava de origem (obrigatória)
@@ -90,8 +109,11 @@ serviços, domínio AD e o caminho até o objetivo do engajamento.
 
 Mesmo formato de log dos outros agentes de recon:
 ```
-[<timestamp ISO>] recon-internal | <asset_id> | <item do checklist> | <ran|failed|n/a: motivo> | <ferramenta usada>
+[<timestamp ISO>] recon-internal | <asset_id> | <item literal do checklist> | <observed|attempted|failed|blocked:motivo|n/a:structurally_not_applicable:motivo> | <evidência curta>
 ```
+`observed` exige evidência concreta no quarto campo; `attempted` é ação sem
+sinal relevante. `ran` legado é somente tentativa. Checklist completo não
+equivale a cobertura verificada.
 Toda escrita em `STATE/assets.jsonl`/`STATE/hypotheses.jsonl` usa
 `scripts/bb_append.sh <arquivo> '<linha json>'`, nunca `>>` direto.
 

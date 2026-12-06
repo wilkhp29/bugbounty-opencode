@@ -6,9 +6,10 @@ Workspace da campanha: use somente `programs/<program_slug>/<run_id>/` da execu�
 
 
 
-Rode `python3 scripts/bb_lint.py` primeiro. Se houver pendência bloqueante,
-avise e pergunte se quero mesmo um relatório parcial (nesse caso, isso vai
-explícito no relatório). Delegue ao subagente `reporter` a geração de
+Rode `python3 scripts/bb_lint.py` primeiro e passe o resumo ao subagente
+`reporter`. Mesmo com pendências bloqueantes, gere relatório parcial sem nova
+pergunta, pois o pedido deste comando já autoriza a geração. Identifique o
+estado do lint e as limitações em apêndice. Delegue ao subagente `reporter` a geração de
 `STATE/report.md` a partir de `STATE/findings.jsonl`, com os apêndices de
 cobertura (`STATE/checklist.md` x `STATE/assets.jsonl`), fora de escopo e
 limitações. Não inclua candidatos não verificados no corpo do relatório.

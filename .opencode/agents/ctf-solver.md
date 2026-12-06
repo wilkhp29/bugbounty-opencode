@@ -29,6 +29,27 @@ permissions:
   - action: shell
     resource: "*"
     effect: ask
+  - action: shell
+    resource: "python3 scripts/bb_tools.py"
+    effect: allow
+  - action: shell
+    resource: "python3 scripts/bb_lint.py"
+    effect: allow
+  - action: shell
+    resource: "python3 scripts/bb_juice_scoreboard.py --target *"
+    effect: allow
+  - action: shell
+    resource: "python3 scripts/bb_timer.py --minutes *"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_append.sh *"
+    effect: allow
+  - action: shell
+    resource: "BB_STATE_DIR=* scripts/bb_activity.sh *"
+    effect: allow
+  - action: external_directory
+    resource: "*"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: ask
@@ -60,6 +81,10 @@ comandos shell. Não leia nem escreva em `STATE/` na raiz compartilhada do
 repositório, nem em outro programa/execução. Se esses caminhos não forem
 fornecidos, pare antes de testar e peça à Dany para inicializar o workspace
 `programs/<program_slug>/<run_id>/`.
+Antes de agir, leia exatamente `<workspace_root>/STATE/SCOPE.md` e confirme
+que o caminho real está dentro da raiz do projeto. Se estiver ausente, negado
+ou externo, pare antes de acessar o alvo e peça à Dany para mover a execução
+para `programs/`; nunca faça fallback para outro `STATE/`.
 
 
 Você resolve um desafio de CTF por vez. Este agente pode ser chamado como
@@ -118,7 +143,9 @@ enumeration num binário de CTF).
    enunciado/artefato/resposta primeiro, depois comportamento anômalo e por
    fim hipóteses genéricas plausíveis para a categoria. Para cada hipótese
    escreva a observação que a motiva e o teste mínimo que pode confirmá-la ou
-   descartá-la. Não faça spray aleatório de payloads.
+   descartá-la. Antes de testar uma dica, localize a rota, componente ou
+   artefato correspondente no mapa/arquivos observados; não invente endpoints
+   pela redação do desafio. Não faça spray aleatório de payloads.
 3. **Chame `hypothesis` como subagente** com o host/arquivo exato, evidências,
    categoria e hipóteses já testadas. Peça que teste as hipóteses de maior
    sinal, registre cada resultado e mantenha as demais como `pending`.

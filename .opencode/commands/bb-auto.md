@@ -30,8 +30,10 @@ ir mais fundo):
    retornado e retome a sessão existente. Os três verificadores servem exclusivamente para confirmação e PoC; não os use em recon ou hipóteses. Após cada lote, continue com os
    próximos candidatos até o orçamento/escopo terminar. Só marque `verified`
    com finding/PoC reproduzido ou `rejected` com o motivo.
-5. Relatório: só gere automaticamente quando o lint estiver limpo (ou
-   quando eu pedir um corte parcial no meio do processo).
+5. Relatório: gere ao encerrar a janela ou quando eu pedir. Se o lint estiver
+   bloqueado, ainda produza relatório parcial: findings confirmados no corpo,
+   pendências e limitações em apêndice. Nunca force status terminal para
+   limpar lint nem inclua hipótese/candidato não confirmado como finding.
 
 Não me pergunte "posso continuar?" a cada etapa — continue sozinho e só me
 avise quando: (a) terminar de verdade (lint limpo), (b) encontrar algo que

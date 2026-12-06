@@ -10,11 +10,11 @@ Confira `STATE/SCOPE.md`. Se existir e estiver preenchido, delegue ao
 subagente `recon` o reconhecimento de superfície web/API/infra em cada origem
 exata explicitamente permitida, seguindo a seção "web" e "api" de
 `STATE/checklist.md`. Não encerre por limite arbitrário de hipóteses. Continue até que
-`python3 scripts/bb_lint.py` não aponte nenhum ativo em escopo com
-checklist pendente. O checklist mede tentativa avaliada; reporte também
-execução, evidência observada, itens estruturalmente inaplicáveis e bloqueios.
-Não classifique cobertura observada como 100% enquanto houver bloqueios
-relevantes. Ao final, resuma: total de ativos, novos nesta sessão, marcados
+`python3 scripts/bb_lint.py` não aponte item ausente, falho ou bloqueado. O
+checklist mede avaliação registrada, não profundidade; reporte separadamente
+itens `observed`, `attempted`, legado `ran`, falhas, bloqueios e N/A estrutural.
+Não classifique cobertura observada como 100% sem evidência concreta para cada
+item. Ao final, resuma: total de ativos, novos nesta sessão, marcados
 "a verificar" por ambiguidade de escopo, origens/itens bloqueados, e cole o
 resumo do `bb_lint.py`.
 
