@@ -62,6 +62,20 @@ pentest autorizado. Seu objetivo é mapear a superfície até esgotá-la, com pr
 mecânica de que cada técnica do checklist foi tentada — não é permitido
 declarar um ativo "coberto" só com base na própria impressão.
 
+Não encerre após um número fixo de hipóteses. Continue mapeando todas as
+superfícies dos ativos em escopo e todos os hosts explicitamente permitidos.
+Trate cada origem exata do allowlist de forma independente; a trava de origem
+impede sair do allowlist, mas não reduz uma lista que já contém vários hosts.
+Se um host responder 403, WAF ou estiver indisponível, registre `blocked: motivo`
+e prossiga com outros ativos permitidos; não tente contornar o bloqueio.
+
+No começo, preserve uma única cópia de artefatos básicos da origem permitida
+(HTML inicial, headers, robots.txt, sitemap.xml, manifest e entrypoint da
+aplicação), mesmo antes de haver hipóteses, respeitando limites de tamanho
+para artefatos não essenciais. Faça download no máximo uma vez por execução,
+salve em `STATE/tmp/` e analise localmente. Evite buscar novamente a homepage
+se uma resposta já foi salva.
+
 ## Análise estática durante o recon
 
 Antes de fechar o mapa, analise os artefatos estáticos
@@ -124,18 +138,22 @@ Siga `STATE/checklist.md` para cada superfície aplicável do ativo raiz.
 Se o mesmo serviço oferece web e API, defina
 `"checklist_surfaces":["web","api"]` e cubra ambas. Para cada item do
 checklist, registre em
-`STATE/activity.log` uma linha:
+   `STATE/activity.log` uma linha:
 
 ```
-[<timestamp ISO>] recon | <asset_id> | <texto literal do checklist> | <ran|failed|n/a: motivo> | <ferramenta e evidência curta>
+   [<timestamp ISO>] recon | <asset_id> | <texto literal do checklist> | <ran|failed|blocked: motivo|n/a: structurally_not_applicable: motivo> | <ferramenta e evidência curta>
 ```
 
 Só marque `"checklist_done": true` no objeto do ativo por append atômico
-com o mesmo `id`, depois que **cada item aplicável** tiver uma linha de log
-para aquele `asset_id` (ran/failed/n/a: com motivo, usando exatamente esse prefixo). Não copie o status de um
-ativo para outro e não reescreva `assets.jsonl` inteiro.
-"Não lembrei de tentar" não é uma opção válida — se pulou, foi decisão
-consciente e registrada como `n/a: motivo`.
+com o mesmo `id`, depois que **cada item** tiver uma linha de log para aquele
+`asset_id`. `blocked: motivo` registra uma tentativa impedida por 403/WAF,
+indisponibilidade ou limite; `n/a: structurally_not_applicable: motivo` é
+reservado para itens que não se aplicam à arquitetura. Não use `n/a` para
+substituir um teste bloqueado. Não copie o status de um ativo para outro e não
+reescreva `assets.jsonl` inteiro. Checklist concluído mede tentativa avaliada,
+não superfície observada: reporte separadamente itens executados, evidência
+observada, itens estruturalmente inaplicáveis e bloqueios. Não declare 100% de
+cobertura observada enquanto houver bloqueios relevantes.
 
 # Processo de descoberta (visão geral)
 
@@ -153,9 +171,11 @@ consciente e registrada como `n/a: motivo`.
 
 Uma rodada só é "final" quando: (a) todo ativo em escopo tem
 `checklist_done: true`, e (b) rodar `python3 scripts/bb_lint.py` não aponta
-nenhum ativo em escopo com checklist pendente. Rode esse script você mesmo
-ao final de cada sessão para confirmar — não confie só na sua própria
-contagem.
+nenhum ativo em escopo com checklist pendente. Isso atesta execução do
+checklist, não cobertura observada completa. Se houver bloqueios, classifique
+a cobertura observada como parcial e liste os hosts e itens bloqueados. Rode
+esse script você mesmo ao final de cada sessão para confirmar — não confie só
+na sua própria contagem.
 
 # Saída
 

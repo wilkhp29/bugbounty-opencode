@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 4 ]]; then
-  echo "Uso: $0 <asset_id> <item_exato_do_checklist> <ran|failed|n/a:motivo> <ferramenta_e_evidencia_curta>" >&2
+  echo "Uso: $0 <asset_id> <item_exato_do_checklist> <ran|failed|blocked:motivo|n/a:structurally_not_applicable:motivo> <ferramenta_e_evidencia_curta>" >&2
   exit 2
 fi
 asset_id=$1
@@ -16,14 +16,11 @@ case "$result" in
   ran:*) tool="$tool; ${result#ran:}"; result=ran ;;
   failed:*) tool="$tool; ${result#failed:}"; result=failed ;;
 esac
-if [[ "$result" == "n/a" && -n "$tool" ]]; then
-  result="n/a:$tool"
-  tool="not applicable"
-fi
-
 case "$result" in
-  ran|failed|n/a:*) ;;
-  *) echo "Resultado inválido: use ran, failed ou n/a:motivo" >&2; exit 2 ;;
+  ran|failed) ;;
+  blocked:*) [[ ${#result} -gt 8 ]] || { echo "blocked precisa de justificativa" >&2; exit 2; } ;;
+  n/a:structurally_not_applicable:*) [[ ${#result} -gt 35 ]] || { echo "n/a estrutural precisa de justificativa" >&2; exit 2; } ;;
+  *) echo "Resultado inválido: use ran, failed, blocked:motivo ou n/a:structurally_not_applicable:motivo" >&2; exit 2 ;;
 esac
 for field in "$asset_id" "$item" "$result" "$tool"; do
   if [[ "$field" == *"|"* || "$field" == *$'\n'* ]]; then

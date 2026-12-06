@@ -131,19 +131,25 @@ def read_activity_items():
             if len(cols) < 5 or not cols[0].startswith("["):
                 continue
             metadata = cols[0].split("]", 1)[-1].strip().lower()
-            if metadata != "recon":
+            if not metadata.startswith("recon"):
                 continue
             asset_id, item, result = cols[1], cols[2], cols[3].lower()
             if not asset_id or not item:
                 DATA_ERRORS.append(f"STATE/activity.log:{lineno}: falta asset_id ou item de checklist.")
                 continue
-            if result not in {"ran", "failed"} and not result.startswith("n/a:"):
+            if result not in {"ran", "failed"} and not result.startswith(("blocked:", "n/a:structurally_not_applicable:")):
                 DATA_ERRORS.append(f"STATE/activity.log:{lineno}: resultado de recon inválido: {result!r}.")
                 continue
-            if result.startswith("n/a:") and len(result) <= 4:
-                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: n/a precisa de justificativa.")
+            if result.startswith("blocked:") and len(result) <= 8:
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: blocked precisa de justificativa.")
                 continue
-            by_asset.setdefault(asset_id, []).append(normalize_label(item))
+            if result.startswith("n/a:structurally_not_applicable:") and len(result) <= 35:
+                DATA_ERRORS.append(f"STATE/activity.log:{lineno}: n/a estrutural precisa de justificativa.")
+                continue
+            by_asset.setdefault(asset_id, []).append({
+                "item": normalize_label(item),
+                "result": result,
+            })
     return by_asset
 
 
@@ -179,6 +185,7 @@ def main():
     asset_by_id = {a.get("id"): a for a in assets if a.get("id")}
     root_assets = []
     root_values = {}
+    recon_counts = {"ran": 0, "failed": 0, "blocked": 0, "structural_na": 0}
     for a in in_scope_assets:
         aid = a.get("id")
         if a.get("type") == "endpoint":
@@ -214,10 +221,30 @@ def main():
                 continue
             for expected in expected_items:
                 key = normalize_label(expected)
-                if not any(len(key) >= 12 and (entry == key or entry.startswith(key[:48]) or key.startswith(entry[:48])) for entry in logged):
+                matching = [entry for entry in logged if len(key) >= 12 and (
+                    entry["item"] == key
+                    or entry["item"].startswith(key[:48])
+                    or key.startswith(entry["item"][:48])
+                )]
+                if not matching:
                     blocking.append(
                         f"ASSET {aid}: item de checklist sem evidência em activity.log: [{surface}] {expected}."
                     )
+                elif all(entry["result"].startswith("n/a:") for entry in matching):
+                    # Structural N/A is valid evidence of applicability analysis,
+                    # but stays distinct from a test that ran or was blocked.
+                    pass
+                # Report only checklist rows matched to declared surfaces.
+                for entry in matching:
+                    result = entry["result"]
+                    if result == "ran":
+                        recon_counts["ran"] += 1
+                    elif result == "failed":
+                        recon_counts["failed"] += 1
+                    elif result.startswith("blocked:"):
+                        recon_counts["blocked"] += 1
+                    elif result.startswith("n/a:"):
+                        recon_counts["structural_na"] += 1
 
     # 2) hipóteses sem status final para ativos em escopo
     in_scope_ids = {a.get("id") for a in in_scope_assets}
@@ -401,6 +428,13 @@ def main():
     print(f"Ativos raiz: {len(root_assets)} (em escopo: {len(root_assets)}), "
           f"endpoints filhos: {sum(1 for a in in_scope_assets if a.get('type') == 'endpoint')}, "
           f"ambíguos: {len(ambiguous_assets)}")
+    checklist_total = sum(recon_counts.values())
+    checklist_observed = recon_counts["ran"] + recon_counts["failed"]
+    observed_pct = (100 * checklist_observed / checklist_total) if checklist_total else 0
+    print("Recon checklist: "
+          f"ran={recon_counts['ran']} failed={recon_counts['failed']} "
+          f"blocked={recon_counts['blocked']} structural_n/a={recon_counts['structural_na']}; "
+          f"observed-evidence={observed_pct:.1f}% (informational, blockers excluded)")
     if os.path.isfile(matrix_path):
         print(f"Benchmark: {len([x for x in matrix if x.get('record_type') == 'item'])} itens inventariados")
     print(f"Hipóteses: {len(hypotheses)}  Candidatos: {len(candidates)}  "

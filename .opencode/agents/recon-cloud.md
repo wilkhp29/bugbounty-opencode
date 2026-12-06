@@ -115,6 +115,12 @@ Fluxo típico:
 Mesmo critério dos outros agentes de recon: `checklist_done: true` só
 depois de todo item "cloud" ter log, confirmado via
 `python3 scripts/bb_lint.py`.
+Use `blocked: motivo` para 403/WAF, indisponibilidade ou limites; use
+`n/a: structurally_not_applicable: motivo` apenas quando a técnica não se
+aplica à arquitetura. Checklist concluído mede itens avaliados, não exposição
+observada; reporte separadamente bloqueios e não declare cobertura observada
+completa enquanto houver itens relevantes bloqueados. Não tente contornar
+bloqueios.
 
 # Saída
 

@@ -325,9 +325,13 @@ verificadores confirmam findings. Nunca conte hipóteses, tentativas ou IDs
 duplicados como vulnerabilidades.
 
 Para o checklist, use `scripts/bb_activity.sh` com o texto literal do item em
-`STATE/checklist.md`. Só marque `checklist_done: true` quando o linter confirmar
-todos os itens aplicáveis; não improvise formato nem registre como feito o que
-não foi tentado.
+`STATE/checklist.md`. Registre `blocked: motivo` quando a tentativa foi
+impedida por 403/WAF, indisponibilidade ou limite; reserve `n/a:
+structurally_not_applicable: motivo` para itens realmente inaplicáveis pela
+arquitetura. `checklist_done` significa que todos os itens foram avaliados,
+não que toda a superfície foi observada: reporte separadamente execução,
+evidência observada e itens bloqueados. Nunca dê 100% de cobertura observada
+enquanto houver bloqueios relevantes.
 
 ## Pentest de aplicações de demonstração públicas
 

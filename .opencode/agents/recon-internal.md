@@ -123,6 +123,11 @@ depois de todo item "internal" ter log, confirmado via
 serviço e AD o suficiente para o hypothesis gerar e priorizar caminhos de
 ataque" — não significa necessariamente "cheguei ao objetivo final", que é
 resultado do ciclo completo, não só do recon.
+Registre tentativas impedidas como `blocked: motivo`; `n/a:
+structurally_not_applicable: motivo` só vale para itens realmente ausentes
+pela arquitetura. Informe bloqueios e cobertura observada separadamente; não
+trate checklist preenchido como prova de que todos os hosts/serviços foram
+observados.
 
 # Saída
 

@@ -19,6 +19,12 @@ $ARGUMENTS
 
 Crie ou atualize `programs/<program_slug>/<run_id>/STATE/SCOPE.md` com, no mínimo:
 
+Antes de iniciar o ciclo, confira os scripts da raiz do repositório. Se algum
+script operacional estiver ausente no workspace, use os scripts canônicos da
+raiz pelo caminho relativo correto ou copie apenas os helpers necessários
+(`bb_append.sh`, `bb_activity.sh`, `bb_lint.py`, `bb_tools.py` e `bb_timer.py`)
+para `<workspace_root>/scripts/`, sem substituir versões locais mais novas.
+
 - Nome do programa e plataforma (HackerOne, Bugcrowd, privado, etc.).
 - Domínios/IPs/apps explicitamente dentro do escopo.
 - O que está explicitamente fora de escopo.
@@ -26,6 +32,12 @@ Crie ou atualize `programs/<program_slug>/<run_id>/STATE/SCOPE.md` com, no míni
   acesso a dados reais de terceiros), limites de taxa, janelas de teste
   permitidas.
 - Link para a política pública do programa, se houver.
+
+Garanta que `<workspace_root>/scripts/` contenha os helpers canônicos do
+repositório: `bb_append.sh`, `bb_activity.sh`, `bb_lint.py`, `bb_tools.py` e
+`bb_timer.py`. Se o workspace ainda não tiver esses arquivos, copie-os da
+raiz do repositório; preserve qualquer versão local mais nova e não copie
+arquivos de estado de outra campanha.
 
 Registre o escopo. Se o pedido original já solicitar análise/testes e os dados
 fornecidos forem suficientes, prossiga nesta mesma chamada e invoque os

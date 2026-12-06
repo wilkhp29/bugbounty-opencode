@@ -92,6 +92,16 @@ responder uma pergunta concreta; não repita o recon sem motivo registrado.
 Registre contagem aproximada e motivo, sem cookies, tokens, corpos completos
 ou dados pessoais.
 
+O checklist registra avaliação, não cobertura observada. Em cada linha,
+`blocked: motivo` significa que a tentativa foi impedida por 403/WAF,
+indisponibilidade ou limite; `n/a: structurally_not_applicable: motivo` é
+somente para itens incompatíveis com a arquitetura. Nunca use `n/a` genérico
+para mascarar bloqueio. Reporte separadamente tentativas, evidência observada,
+itens estruturalmente inaplicáveis e bloqueios; cobertura observada não pode
+ser 100% enquanto houver bloqueios relevantes. Faça recon em cada origem
+explicitamente permitida, sem deixar que a trava de origem reduza uma lista
+multi-host do escopo.
+
 ## Paralelismo da Dany
 
 Em campanhas autorizadas, a Dany coordena seis subagentes em paralelo: três `hypothesis` em faixas disjuntas (autenticação/autorização; injeção/lógica; exposição/configuração) e três `verifier`, reservados para confirmação independente e criação/execução de PoC. A Dany deduplica candidatos por causa-raiz, mantém uma fila limitada, e repõe vagas de verificação somente com candidatos únicos. Cada PoC deve ser reproduzido antes de contar o finding. Para checklist, usar `scripts/bb_activity.sh` com o texto literal do item; nunca marcar cobertura sem evidência.

@@ -126,6 +126,10 @@ Fluxo típico:
 Mesmo critério do `recon`: `checklist_done: true` só depois de todo item da
 seção "mobile" ter uma linha de log, e `python3 scripts/bb_lint.py` sem
 apontar esse ativo como pendente.
+Registre limitações reais como `blocked: motivo`; reserve
+`n/a: structurally_not_applicable: motivo` para itens incompatíveis com a
+arquitetura do app. Checklist completo não significa que toda superfície foi
+observada: reporte separadamente bloqueios e evidência coletada.
 
 # Saída
 
