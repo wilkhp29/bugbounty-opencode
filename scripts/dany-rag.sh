@@ -2,9 +2,10 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
-MANIFEST="$PROJECT_DIR/rag/Cargo.toml"
 BIN="$PROJECT_DIR/rag/target/release/dany-rag"
 if [[ -x "$BIN" ]]; then
+  export DANY_RAG_ENV_FILE="${DANY_RAG_ENV_FILE:-$PROJECT_DIR/rag/.env}"
   exec "$BIN" "$@"
 fi
-exec cargo run --quiet --release --manifest-path "$MANIFEST" -- "$@"
+printf 'Dany RAG is not built. Build it before the campaign with: %s/scripts/build-dany-rag.sh\n' "$PROJECT_DIR" >&2
+exit 127
