@@ -10,3 +10,6 @@
 *.sqlite3-wal
 *.sqlite3-shm
 /programs/
+/campaigns/
+.env.*
+!.env.example

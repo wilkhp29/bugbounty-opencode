@@ -46,14 +46,21 @@ impl LlmClient {
     pub fn from_env() -> Result<Self> {
         let raw=env::var("DANY_LLM_BASE_URL").unwrap_or_else(|_|"http://127.0.0.1:20128/v1".into());
         let url=Url::parse(&raw).context("DANY_LLM_BASE_URL must be an absolute HTTP(S) URL")?;
-        if !matches!(url.scheme(),"http"|"https") || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
-            bail!("DANY_LLM_BASE_URL must be HTTP(S) and cannot contain credentials")
+        let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        if !(url.scheme() == "https" || (local && url.scheme() == "http"))
+            || url.host_str().is_none() || !url.username().is_empty()
+            || url.password().is_some() || url.query().is_some() || url.fragment().is_some()
+        {
+            bail!("Use HTTPS or local HTTP without credentials, query or fragment")
         }
         let model=env::var("DANY_LLM_MODEL").unwrap_or_else(|_|"nexo-free-hacking".into());
         if model.trim().is_empty(){bail!("DANY_LLM_MODEL cannot be empty")}
         let api_key=env::var("DANY_LLM_API_KEY").ok().filter(|k|!k.trim().is_empty());
-        let client=Client::builder().connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(120)).build()?;
-        Ok(Self{base_url:raw.trim_end_matches('/').into(),model,api_key,client})
+        let builder = Client::builder().redirect(reqwest::redirect::Policy::none());
+        let builder = if local { builder.no_proxy() } else { builder };
+        let client = builder.connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(120)).build()?;
+        Ok(Self{base_url:url.as_str().trim_end_matches('/').into(),model,api_key,client})
     }
 
     pub fn complete_json(&self,system:&str,user:&str,max_tokens:u32)->Result<LlmReply>{
@@ -68,10 +75,13 @@ impl LlmClient {
         if let Some(key)=&self.api_key { call=call.bearer_auth(key); }
         let response=call.send().context("9Router chat request failed")?;
         let status=response.status();
-        let body=response.text().context("could not read 9Router response")?;
-        if !status.is_success(){bail!("9Router returned HTTP {status}: {}",body.chars().take(300).collect::<String>())}
-        let parsed:ChatResponse=serde_json::from_str(&body).context("9Router returned an invalid chat-completions response")?;
+        if !status.is_success(){bail!("9Router returned HTTP {status}")}
+        let parsed: ChatResponse = response.json()
+            .map_err(|_| anyhow::anyhow!("Invalid chat-completions response"))?;
         let content=parsed.choices.into_iter().next().and_then(|c|c.message.content).context("9Router returned no message content")?;
+        if crate::private_or_transcript(&content) {
+            bail!("Conteúdo do modelo bloqueado por privacidade ou transcrição de ferramenta.");
+        }
         Ok(LlmReply{configured_model:self.model.clone(),served_model:parsed.model,content})
     }
 }

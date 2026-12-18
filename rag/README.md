@@ -42,3 +42,18 @@ GitHub Actions always compiles the Rust CLI and runs local unit checks. To enabl
 ## Existing Chroma data
 
 The former local Chroma volume is left untouched. This code change does not copy its records to Turso automatically; configure the Turso credentials first, then migrate only sanitized records that you want to keep. Do not delete the old Chroma volume until the migration is complete.
+
+### Revisão adaptativa de conceitos
+
+Na raiz do projeto, use `scripts/dany-rag.sh study quiz` para uma questão
+sintética e responda A ou B. Use `scripts/dany-rag.sh study progress` para
+ver o aproveitamento e a próxima revisão. Ambos inicializam a tabela se necessário.
+
+A correção é local. A tabela Turso dany_study_scores_v1 guarda somente
+pattern (acesso, logs, senhas, sql ou sessao), hits e misses. O histórico
+é agregado para todos que usam esse banco, sem identificação individual.
+Respostas inválidas não contam. O quiz não lê campanhas, não chama o LLM
+e não grava perguntas, respostas, sites, escopo, horários ou vetores.
+Os cartões e explicações vêm do catálogo local. O agendamento cobre os
+cinco temas e depois pondera o número de tentativas pela frequência de erros.
+O comando grade e a busca semântica recall mantêm seu histórico separado.

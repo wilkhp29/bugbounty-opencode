@@ -19,6 +19,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Store or review defensive study lessons in Turso.
+    Study {
+        #[command(subcommand)]
+        action: lessons::Action,
+    },
     /// Add a reviewed, target-free vulnerability pattern from a sanitized JSON file.
     Ingest {
         file: PathBuf,
@@ -102,7 +107,14 @@ impl Config {
         if !matches!(o.scheme(), "http" | "https") {
             bail!("DANY_OLLAMA_URL must use HTTP or HTTPS")
         }
-        if !matches!(o.host_str(), Some("127.0.0.1" | "localhost" | "::1")) {
+        if !o.username().is_empty()
+            || o.password().is_some()
+            || o.query().is_some()
+            || o.fragment().is_some()
+        {
+            bail!("DANY_OLLAMA_URL cannot contain credentials, query or fragment")
+        }
+        if !matches!(o.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) {
             bail!("DANY_OLLAMA_URL must resolve to localhost; embeddings stay on this machine")
         }
         let remote = Url::parse(&database_url).context("TURSO_DATABASE_URL is not a valid URL")?;
@@ -124,6 +136,7 @@ impl Config {
                 .connect()
                 .context("could not open Turso Cloud connection")?,
             client: Client::builder()
+                .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(5))
                 .timeout(Duration::from_secs(30))
@@ -700,6 +713,8 @@ async fn query(
     Ok(())
 }
 
+mod lessons;
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // Keep credentials out of version control. The wrapper points at the project .env;
@@ -729,8 +744,13 @@ async fn main() -> Result<()> {
         .context("diagnostic timeout after 30s")?;
     }
     let cfg = Config::from_env().await?;
+    let command = match cli.command {
+        Command::Study { action } => return lessons::run(&cfg, action).await,
+        other => other,
+    };
     cfg.ensure_schema().await?;
-    match cli.command {
+    match command {
+        Command::Study { .. } => unreachable!(),
         Command::Health => cfg.health().await,
         Command::Ingest { file, state_dir } => ingest(&cfg, file, state_dir).await,
         Command::Learn {

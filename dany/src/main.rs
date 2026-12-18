@@ -11,6 +11,7 @@ use thiserror::Error;
 use uuid::Uuid;
 use url::Url;
 mod llm;
+mod study;
 mod recon;
 mod validator;
 
@@ -47,7 +48,9 @@ enum Command {
     /// Run a bounded unauthenticated GET against a route already present in the hypothesis evidence.
     ValidateGet { campaign: PathBuf, hypothesis_id: String, path: String },
     /// List findings confirmed by deterministic validation evidence.
-    Findings { campaign: PathBuf },
+    Findings { campaign: PathBuf, #[arg(long)] visual: bool },
+    /// Measure local Ollama retrieval on a fixed educational corpus.
+    StudyBench { #[arg(long)] with_llm: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,7 +103,17 @@ enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: Act
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all="snake_case")]
 enum Severity { Critical, High, Medium, Low }
-impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity:Severity::Critical}=>("🩸","CRÍTICO"), EventKind::FindingConfirmed{severity:Severity::High}=>("🔴","ALTO"), EventKind::FindingConfirmed{severity:Severity::Medium}=>("🟠","MÉDIO"), EventKind::FindingConfirmed{severity:Severity::Low}=>("🟡","BAIXO"), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
+impl Severity {
+    fn visual(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Critical => ("🩸", "CRÍTICO"),
+            Self::High => ("🔴", "ALTO"),
+            Self::Medium => ("🟠", "MÉDIO"),
+            Self::Low => ("🟡", "BAIXO"),
+        }
+    }
+}
+impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
 
 #[derive(Debug, Error)]
 enum RuntimeError { #[error("action destination is outside the campaign manifest")] OutOfScope, #[error("operation is not allowed by the read-only production policy")] DisallowedOperation }
@@ -202,6 +215,9 @@ impl Campaign {
     fn demo_cycle(&self)->Result<()> { while self.stage()? != Stage::Complete { let stage=self.stage()?; self.event(EventKind::StageCompleted,stage.clone(),format!("Etapa {:?} concluída",stage),"simulador local; nenhum alvo consultado")?; let next=stage.next(); self.set_stage(&next)?; } Ok(()) }
     fn observe(&self,source:EvidenceSource,summary:String)->Result<String>{
         let summary=sanitize_text(&summary);
+        if summary.trim().is_empty() || summary.trim() == "[REDACTED]" {
+            bail!("Evidência vazia ou bloqueada por privacidade/integridade. Nada foi gravado.");
+        }
         let ev_id=Uuid::new_v4().to_string();
         let evidence=Evidence{id:ev_id.clone(),source,summary,created_at:Utc::now()};
         let ev=make_event(EventKind::EvidenceRecorded,self.stage()?,"Evidência registrada",format!("evidence:{}",ev_id));
@@ -260,8 +276,12 @@ impl Campaign {
         let first=client.complete_json(system,&user,output_tokens)?;
         let parsed=match parse_model_hypotheses(&first.content,&allowed_ids,&existing){
             Ok(v)=>v,
-            Err(err)=>{
-                let repair=format!("A resposta anterior não passou validação: {err}. Corrija e devolva somente o JSON no schema pedido. Resposta anterior:\n{}",sanitize_text(&first.content));
+            Err(_)=>{
+                let safe = sanitize_text(&first.content);
+                if safe == "[REDACTED]" {
+                    bail!("Resposta bloqueada por privacidade/integridade. Sem reenvio.");
+                }
+                let repair=format!("A resposta anterior não passou validação. Corrija e devolva somente o JSON no schema pedido. Resposta anterior:\n{safe}");
                 let second=client.complete_json(system,&repair,output_tokens)?;
                 parse_model_hypotheses(&second.content,&allowed_ids,&existing).context("LLM returned invalid hypotheses after one repair attempt")?
             }
@@ -409,7 +429,20 @@ fn main()->Result<()>{
         },
         Command::ReconStatic{campaign}=>{Campaign::open(&campaign)?.recon_static()?;},
         Command::ValidateGet{campaign,hypothesis_id,path}=>{Campaign::open(&campaign)?.validate_get(&hypothesis_id,&path)?;},
-        Command::Findings{campaign}=>{let findings=Campaign::open(&campaign)?.list_findings()?;println!("{}",serde_json::to_string_pretty(&findings)?);},
+        Command::StudyBench { with_llm } => study::run(with_llm)?,
+        Command::Findings { campaign, visual } => {
+            let mut findings = Campaign::open(&campaign)?.list_findings()?;
+            if visual {
+                findings.sort_by_key(|f| f.severity as u8);
+                println!("{} achado(s) confirmado(s)", findings.len());
+                for f in findings {
+                    let (icon, label) = f.severity.visual();
+                    println!("{icon} {label}  {:?}  {:?}", f.title, f.path);
+                }
+            } else {
+                println!("{}", serde_json::to_string_pretty(&findings)?);
+            }
+        },
     }
     Ok(())
 }
@@ -464,7 +497,25 @@ fn normalize_origin(input:&str)->Result<String>{
     if origin=="null" { bail!("target origin could not be canonicalized") }
     url.set_path("/"); Ok(origin)
 }
+fn private_or_transcript(input: &str) -> bool {
+    static PRIVATE_FIELD: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let private = PRIVATE_FIELD.get_or_init(|| Regex::new(
+        r#"(?ix)
+        \b(?:senha|password|passwd|authorization|cookie|set-cookie|secret|client[_-]?secret|
+        api[_-]?key|(?:access|refresh|auth|id)[_-]?token|token|session[_-]?id|csrf)
+        ["']?\s*[:=] |
+        \bbearer\s+\S+ | \b(?:sk-|ghp_|github_pat_|AKIA)[\w-]{12,} |
+        -----BEGIN\s+[A-Z\x20]*PRIVATE\s+KEY----- |
+        \[\s*(?:assistant\s+tool\s+call|tool\s+result)\s*\]
+        "#).expect("static private field regex"));
+    private.is_match(input)
+}
+
 fn sanitize_text(input:&str)->String{
+    // Discard the entire field: partial replacements can expose quoted or multiline values.
+    if private_or_transcript(input) {
+        return "[REDACTED]".to_owned();
+    }
     static SECRET_RE:std::sync::OnceLock<Regex>=std::sync::OnceLock::new();
     let secret=SECRET_RE.get_or_init(||Regex::new(r"(?i)\b(?:authorization|cookie|set-cookie|password|passwd|secret|client[\s_-]?secret|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|session(?:id)?|csrf)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+|\bbearer\s+[A-Za-z0-9._~+/-]+=*|https?://\S+|\b[\w.-]+@[\w.-]+\.[A-Za-z]{2,}\b|(?:^|;\s*)(?:HSID|SSID|SID|APISID|SAPISID|LOGIN_INFO|csrftoken|sessionid|session_id|auth_token|access_token|refresh_token)=[^;\s]+(?:;\s*(?:HSID|SSID|SID|APISID|SAPISID|LOGIN_INFO|csrftoken|sessionid|session_id|auth_token|access_token|refresh_token)=[^;\s]+)+|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b|\b[A-Za-z0-9_-]{40,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----").expect("static regex"));
     secret.replace_all(input,"[REDACTED]").chars().take(1200).collect()

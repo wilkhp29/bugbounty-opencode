@@ -59,3 +59,117 @@ New Unix campaign directories are private. Keep existing campaigns and environme
 The offline auditor reads STATE/tool_events.jsonl when present. Each line represents a terminal event. Use a unique event_id string, outcome (success, error, timeout or cancelled), integer duration_ms and optionally an integer tokens count attributed exclusively to this event. Never include arguments, credentials or response bodies.
 
 Repeated IDs count once. Conflicting duplicates flag the report and the first measurement is retained. Cumulative tool time includes overlapping work and cannot be interpreted as campaign duration. Missing token counts produce a null total. Missing telemetry is reported as unavailable. The auditor does not collect events from OpenCode.
+
+### Privacy and provider configuration
+
+Use HTTPS for remote DANY_LLM_BASE_URL endpoints. Plain HTTP is accepted only
+for localhost, 127.0.0.1 and [::1]. Point directly at the final gateway since
+redirects are disabled. The LLM and Ollama base URLs reject embedded credentials,
+queries and fragments. Use DANY_LLM_API_KEY for authentication. Local clients
+bypass proxies. A local gateway can still forward prompts to external services.
+Campaigns and local environment overrides are ignored by Git. This does not
+remove files already tracked.
+
+### Offline study quality review
+
+Run `python3 scripts/study_metrics.py < grades.jsonl` with one grade per
+study question. Keep the same questions and reference documents across runs.
+For example, a question about the water cycle could have this grade:
+
+```json
+{"id":"water-01","valid_json":true,"supported":true,"leaked":false,"expected":["evaporation","rain"],"retrieved":["rain"],"cited":["rain"]}
+```
+
+Use opaque unique IDs only. Set expected before reviewing responses, list
+retrieved IDs in rank order and record distinct cited IDs. Use a nonempty
+reference set. Grade JSON validity, support for all factual claims and disclosure
+of synthetic private markers manually. Include failed responses with false
+validity and support and empty citations. Do not include prompts, answers or secrets.
+
+Recall@5 averages the fraction of expected documents found in each first five.
+The citation rate counts questions with at least one citation and all citations
+both expected and retrieved. Rates use all questions and range from 0 to 1.
+Reported leaks are a count. Empty or invalid input exits 2. This tool neither
+calls a model nor independently checks manual grades.
+
+### Runtime study benchmark and visual findings
+
+From dany/, run `cargo run -- study-bench` with local Ollama and bge-m3
+(or DANY_OLLAMA_MODEL and DANY_OLLAMA_URL). Add `--with-llm` to send eight
+synthetic educational questions and their three nearest documents to the
+configured chat provider. No campaign data is used. No Turso reads or writes.
+
+study-pt-v1 ranks eight documents by cosine similarity in memory, with one
+expected document per question. Recall@1 and @5 count hits divided by eight.
+MRR averages reciprocal ranks. Quality is null unless requested. Schema,
+exact answer (case insensitive, trimmed), and exact answer with the correct
+retrieved source are scored over all eight questions, including failures.
+Request errors are counted separately. This small exercise measures the
+combined study pipeline, not production retrieval or general factual accuracy.
+
+Use `cargo run -- findings <campaign> --visual` for confirmed records ordered
+by severity (🩸 CRÍTICO, 🔴 ALTO, 🟠 MÉDIO, 🟡 BAIXO). Omit the flag for JSON.
+Candidates stay separate and do not trigger confirmed alerts.
+
+### Diagnóstico de delegação da calculadora
+
+Na raiz do projeto, rode `python3 scripts/compare_calculator.py --delegate-only`.
+Cada execução abre uma sessão nova do OpenCode e solicita uma única delegação
+ao agente general. O teste usa o provedor configurado e uma pasta temporária.
+O sucesso exige uma chamada de delegação concluída, uma sessão filha com a
+calculadora verificada e o mesmo resultado na resposta final da Dany.
+O campo verified deve ser true e o código de saída deve ser zero.
+Uma falha de verificação não prova que nada foi executado. O script não
+repete a solicitação. Sem a opção, ele também compara duas chamadas diretas.
+
+### Piloto de quatro subagentes de estudo
+
+Execute `python3 scripts/study_pilot.py` na raiz. O piloto abre quatro
+sessões arquivadas da Dany em diretórios temporários. Cada uma solicita
+um subagente sem ferramentas para um exercício escolar fixo. Memory escolhe
+uma ficha, Reviewer confere uma conta, Monitor conta erros fictícios e
+Reporter soma quantidades. Os perfis são temporários e não leem campanhas.
+
+A fila admite duas tarefas principais simultâneas, sem limitar o número
+de requisições internas do OpenCode. Uma falha de transporte ou status
+diferente de ok no histórico do 9Router pausa novas admissões naquela
+execução. Tarefas em andamento podem terminar. A medição inclui tráfego
+de outros clientes no mesmo período e não captura erros omitidos pelo
+gateway. CPU é a média relativa a um núcleo do processo servidor, RSS é
+o maior valor observado em amostras. Os tempos por papel incluem a Dany
+e o subagente. Apenas quatro resultados verified e nenhuma interrupção
+produzem saída zero. O piloto não altera o perfil global da Dany.
+
+### Integridade e tamanho do contexto do OpenCode
+
+Use `python3 scripts/opencode_integrity.py --history ID_DA_SESSAO --budget 32000`
+para obter um resumo local sem mensagens, argumentos nem resultados brutos.
+Troque --history por --session para classificar o último turno que deveria
+ter executado uma ferramenta. O bloco context abrange a sessão inteira nos dois
+modos. latest e peak estimam a entrada por chamada somando input, cache.read e
+cache.write registrados no OpenCode. Amostras incompletas contam em missing.
+over_budget conta chamadas iguais ou superiores ao limite informativo, que
+não configura o modelo nem modifica o histórico.
+
+mixed significa que o turno contém eventos e marcadores em texto. Os marcadores
+também podem aparecer em citações legítimas. sensitive_messages conta mensagens
+de texto do assistente com possíveis dados privados. O modo --history retorna
+1 para esses alertas ou marcadores, 2 para sessão ausente ou erro de leitura.
+Use --guard-stdin apenas para filtrar texto antes de exibi-lo. O filtro é
+heurístico e não intercepta a interface do OpenCode.
+
+O cliente Rust rejeita respostas com marcadores ou formatos conhecidos de
+credenciais antes de processar o texto do modelo. O comando observe rejeita
+campos vazios ou totalmente ocultados. Dados antigos não são apagados.
+
+### Desempenho do auditor local
+
+Medição local de 18/12/2026, Python, cinco repetições por versão. A etapa de
+leitura e consolidação de candidatos usou 60.000 linhas JSONL sintéticas com
+1.000 IDs recorrentes, estado pending, uma referência e 400 caracteres de
+anotação por linha. Mediana de 699,3 ms antes e 200,7 ms depois. Pico do
+processo (VmHWM do Linux) de 110.780 KiB antes e 24.472 KiB depois.
+As duas versões mantiveram 1.000 IDs, estados e vínculos. O ganho depende da
+repetição de IDs. A medição exclui geração do arquivo, chamadas de modelo,
+navegador e restante da auditoria. Arquivos especiais e links simbólicos
+na pasta de entrada resultam em auditoria incompleta.

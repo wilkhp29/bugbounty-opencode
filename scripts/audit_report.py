@@ -1,4 +1,5 @@
 """Offline report integrity check. Never emit source records or secrets."""
+import stat
 import hashlib
 import json
 import sys
@@ -10,18 +11,33 @@ from pathlib import Path
 
 
 def rows(path):
-    for line in path.read_text().splitlines():
-        if line.strip():
-            yield json.loads(line)
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip():
+                yield json.loads(line)
 
 
-def latest(path):
+def same_content(left, right):
+    if left.stat().st_size != right.stat().st_size:
+        return False
+    with left.open("rb") as a, right.open("rb") as b:
+        while True:
+            chunk = a.read(131072)
+            if chunk != b.read(131072):
+                return False
+            if not chunk:
+                return True
+
+
+def latest(path, records=None):
     result = {}
     for row in rows(path):
         key = row["id"]
         if not key or not row["status"]:
             raise ValueError("missing identifier or status")
         result[key] = row["status"]
+        if records is not None:
+            records[key] = row
     return result
 
 
@@ -72,13 +88,23 @@ def telemetry(path):
 def audit(root):
     if not root.is_dir():
         raise FileNotFoundError
-    if root.is_symlink() or any(p.is_symlink() for p in root.rglob("*")):
+    if root.is_symlink():
         raise ValueError("linked input")
     state = root / "STATE"
     issues = []
-    if any(p.is_dir() and p.stat().st_mode & 0o077 for p in [root, *root.rglob("*")]):
+    shared_dirs = bool(root.stat().st_mode & 0o077)
+    shared_files = False
+    for entry in root.rglob("*"):
+        mode = entry.lstat().st_mode
+        if stat.S_ISDIR(mode):
+            shared_dirs |= bool(mode & 0o077)
+        elif stat.S_ISREG(mode):
+            shared_files |= bool(mode & 0o077)
+        else:
+            raise ValueError("linked or special input")
+    if shared_dirs:
         issues.append("shared_directory_permissions")
-    if any(p.is_file() and p.stat().st_mode & 0o077 for p in root.rglob("*")):
+    if shared_files:
         issues.append("shared_file_permissions")
     db = root / "campaign.sqlite3"
     snapshot = None
@@ -134,13 +160,15 @@ def audit(root):
     for pattern in ("REPORT*.md", "METRICS*.md", "EGM_REVIEW*.md"):
         names = {p.name for folder in (root, state) for p in folder.glob(pattern)}
         if not names or any(not (root / n).is_file() or not (state / n).is_file()
-                            or (root / n).read_bytes() != (state / n).read_bytes() for n in names):
+                            or not same_content(root / n, state / n) for n in names):
             issues.append("missing_or_divergent_" + pattern.split("*")[0])
-    hypotheses = latest(state / "hypotheses.jsonl")
+    hypothesis_rows = {}
+    hypotheses = latest(state / "hypotheses.jsonl", hypothesis_rows)
     if hypotheses != latest(state / "hypothesis_queue.jsonl"):
         issues.append("queue_mismatch")
-    candidates = latest(state / "candidates.jsonl")
-    links = {row["id"]: row.get("hypothesis_id") for row in rows(state / "candidates.jsonl")}
+    candidate_rows = {}
+    candidates = latest(state / "candidates.jsonl", candidate_rows)
+    links = {row["id"]: row.get("hypothesis_id") for row in candidate_rows.values()}
     if any(parent not in hypotheses for parent in links.values()):
         issues.append("orphan_candidate")
     if snapshot is not None and snapshot["hypotheses"] != len(hypotheses):
@@ -180,8 +208,6 @@ def audit(root):
             complete += int(not gaps)
         return dict(total=len(items), complete=complete, missing=dict(missing))
 
-    hypothesis_rows = {r["id"]: r for r in rows(state / "hypotheses.jsonl")}
-    candidate_rows = {r["id"]: r for r in rows(state / "candidates.jsonl")}
     asset_file = state / "recon_assets.jsonl"
     assets = {r["id"]: r for r in rows(asset_file)} if asset_file.exists() else {}
     excluded = {r["id"] for r in inventory if r.get("in_scope") is False
@@ -195,10 +221,11 @@ def audit(root):
     activity = state / "activity.log"
     known_ids = set(assets) | {r["id"] for r in inventory}
     if activity.is_file():
-        for line in activity.read_text().splitlines():
-            columns = line.split("|", 2)
-            if len(columns) == 3:
-                known_ids.add(columns[1].strip())
+        with activity.open(encoding="utf-8") as stream:
+            for line in stream:
+                columns = line.split("|", 2)
+                if len(columns) == 3:
+                    known_ids.add(columns[1].strip())
     if any(r.get("asset_id") and r["asset_id"] not in known_ids
                       for r in hypothesis_rows.values()):
         issues.append("unknown_asset_reference")
