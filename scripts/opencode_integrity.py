@@ -10,7 +10,7 @@ from pathlib import Path
 
 db = Path.home() / ".local/share/opencode/opencode.db"
 MARKER = re.compile(
-    r"\[\s*(assistant\s+tool\s+call|tool\s+result)\s*\]", re.I
+    r"(?:\[\s*(assistant\s+tool\s+call|tool\s+result)\s*\]|<\s*(tool_call|tool_result)\s*>)", re.I
 )
 
 
@@ -18,7 +18,9 @@ SENSITIVE = re.compile(
     r"""(?ix)
     \b(?:password|passwd|senha|(?:client[-_ ]?)?secret|api[-_ ]?key|(?:access[-_ ]?|refresh[-_ ]?|auth[-_ ]?|id[-_ ]?)?token|authorization|cookie|session[-_ ]?id|csrf)
     ["']?\s*[:=]\s*\S
+    |\b(?:senha|password|passwd|token)\s+(?:é|is)\s+\S+
     |\bbearer\s+\S+
+    |\bbasic\s+[A-Za-z0-9+/]{12,}={0,2}
     |\b(?:sk-|ghp_|github_pat_|AKIA)[\w-]{12,}
     |\beyJ[\w-]+\.[\w-]+\.[\w-]+
     |-----BEGIN\s+[A-Z ]*PRIVATE\s+KEY-----
@@ -179,7 +181,8 @@ def classify(rows):
         clean = normalized("".join(parts))
         private += int(bool(SENSITIVE.search(clean)))
         for match in MARKER.finditer(clean):
-            key = "calls_in_text" if match[1].lower().startswith("assistant") else "results_in_text"
+            label = (match[1] or match[2]).lower()
+            key = "calls_in_text" if label.startswith(("assistant", "tool_call")) else "results_in_text"
             markers[key] += 1
     done = sum(s == "completed" for s in calls.values())
     if any(markers.values()):

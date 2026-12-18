@@ -95,15 +95,15 @@ calls a model nor independently checks manual grades.
 ### Runtime study benchmark and visual findings
 
 From dany/, run `cargo run -- study-bench` with local Ollama and bge-m3
-(or DANY_OLLAMA_MODEL and DANY_OLLAMA_URL). Add `--with-llm` to send eight
+(or DANY_OLLAMA_MODEL and DANY_OLLAMA_URL). Add `--with-llm` to send twenty
 synthetic educational questions and their three nearest documents to the
 configured chat provider. No campaign data is used. No Turso reads or writes.
 
-study-pt-v1 ranks eight documents by cosine similarity in memory, with one
-expected document per question. Recall@1 and @5 count hits divided by eight.
+study-pt-v2 ranks sixteen documents by cosine similarity in memory, with one
+expected document per question. Recall@1 and @5 count hits divided by sixteen.
 MRR averages reciprocal ranks. Quality is null unless requested. Schema,
 exact answer (case insensitive, trimmed), and exact answer with the correct
-retrieved source are scored over all eight questions, including failures.
+retrieved source are scored over all sixteen answerable questions, including failures.
 Request errors are counted separately. This small exercise measures the
 combined study pipeline, not production retrieval or general factual accuracy.
 
@@ -173,3 +173,22 @@ As duas versões mantiveram 1.000 IDs, estados e vínculos. O ganho depende da
 repetição de IDs. A medição exclui geração do arquivo, chamadas de modelo,
 navegador e restante da auditoria. Arquivos especiais e links simbólicos
 na pasta de entrada resultam em auditoria incompleta.
+
+### Diagnóstico local de privacidade e contexto
+
+Execute `python3 scripts/dany_health.py`. A saída contém agregados da sessão
+principal mais recente da Dany que não esteja arquivada e, separadamente,
+das últimas 100 requisições globais do 9Router. Nenhum conteúdo de mensagem
+ou identificador é impresso. O limite de 32.000 tokens é um aviso local.
+O relatório não compacta sessões nem reenvia requisições. Um status ok no
+gateway não comprova a execução da ferramenta. A detecção de marcadores e
+dados pessoais é heurística e pode sinalizar citações legítimas ou deixar
+passar segredos sem identificação. Saída 0 indica ausência de avisos, 1
+indica alertas e 2 indica dados indisponíveis. Não cole senhas na conversa.
+
+Na versão study-pt-v2, quatro perguntas extras sem resposta nas fontes usam
+contextos distratores fixos. A resposta esperada é desconhecido com fonte 0.
+Essas quatro perguntas não entram nas métricas de recuperação. O relatório
+separa abstenções corretas, falhas de requisição e respostas malformadas.
+O p95 em milissegundos inclui chamadas com falha. Resultados v1 e v2 não
+são diretamente comparáveis.

@@ -64,6 +64,9 @@ impl LlmClient {
     }
 
     pub fn complete_json(&self,system:&str,user:&str,max_tokens:u32)->Result<LlmReply>{
+        if crate::private_or_transcript(user) || crate::private_or_transcript(system) {
+            bail!("Envio bloqueado: conteúdo sensível ou transcrição de ferramenta.");
+        }
         let request=ChatRequest{
             model:&self.model,
             messages:[Message{role:"system",content:system},Message{role:"user",content:user}],
