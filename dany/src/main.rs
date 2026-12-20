@@ -21,6 +21,12 @@ struct Cli { #[command(subcommand)] command: Command }
 
 #[derive(Subcommand)]
 enum Command {
+    /// Track manual Web Security Academy studies. See academy --help.
+    #[command(disable_help_flag = true)]
+    Academy {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Create a campaign and persist its scope manifest once.
     Init { target: String, #[arg(long, default_value = "Assess the supplied target")] goal: String, #[arg(long, default_value = "work/campaigns")] root: PathBuf },
     /// Print campaign stage and terminal/in-flight counts.
@@ -51,6 +57,13 @@ enum Command {
     Findings { campaign: PathBuf, #[arg(long)] visual: bool },
     /// Measure local Ollama retrieval on a fixed educational corpus.
     StudyBench { #[arg(long)] with_llm: bool },
+    /// Compare recent educational benchmarks offline.
+    StudyHistory,
+    /// Practice one synthetic lesson, or show local progress without calling an LLM.
+    StudyLearn {
+        #[arg(long)]
+        progress: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -429,7 +442,19 @@ fn main()->Result<()>{
         },
         Command::ReconStatic{campaign}=>{Campaign::open(&campaign)?.recon_static()?;},
         Command::ValidateGet{campaign,hypothesis_id,path}=>{Campaign::open(&campaign)?.validate_get(&hypothesis_id,&path)?;},
+        Command::Academy { args } => {
+            let status = std::process::Command::new("python3")
+                .args(["-I", "-c", include_str!("../../scripts/academy.py")])
+                .args(args)
+                .status()
+                .context("Python 3 necessário para Academy")?;
+            if !status.success() {
+                std::process::exit(status.code().unwrap_or(1));
+            }
+        }
         Command::StudyBench { with_llm } => study::run(with_llm)?,
+        Command::StudyHistory => study::history()?,
+        Command::StudyLearn { progress } => study::learning::run(progress)?,
         Command::Findings { campaign, visual } => {
             let mut findings = Campaign::open(&campaign)?.list_findings()?;
             if visual {

@@ -57,3 +57,26 @@ e não grava perguntas, respostas, sites, escopo, horários ou vetores.
 Os cartões e explicações vêm do catálogo local. O agendamento cobre os
 cinco temas e depois pondera o número de tentativas pela frequência de erros.
 O comando grade e a busca semântica recall mantêm seu histórico separado.
+
+### Estudo adaptativo de SQL
+
+Na raiz do projeto, use `scripts/dany-rag.sh study sql`. Responda A ou B
+duas vezes. A primeira pergunta mede o conhecimento inicial. A segunda
+verifica a aplicação do conceito após uma explicação. Se houver erro na
+revisão, o programa mostra outra perspectiva. Uma entrada inválida cancela
+a rodada sem atualizar os contadores.
+
+Use `scripts/dany-rag.sh study sql --progress` para consultar os acertos
+iniciais, acertos na revisão, transições de erro para acerto e o próximo tema.
+O comando cria a tabela se necessário, sem registrar tentativas.
+
+O catálogo local tem nove questões sobre valores, identificadores e evidência.
+A ordem privilegia temas menos praticados e com mais erros. Cada tema usa
+analogia, exemplo e contraste antes de favorecer os estilos com melhor taxa
+suavizada de acertos na revisão. Periodicamente o estilo menos usado volta.
+Uma melhora entre duas perguntas diferentes não comprova retenção ou
+causalidade. O mecanismo adapta a seleção e não retreina o modelo.
+
+A tabela Turso dany_sql_study_v1 guarda apenas códigos de tema e estilo e
+contagens agregadas, compartilhadas por quem usa o mesmo banco. Não lê
+campanhas, não envia as respostas ao LLM e não armazena texto livre.

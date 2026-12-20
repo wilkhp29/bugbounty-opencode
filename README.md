@@ -192,3 +192,49 @@ Essas quatro perguntas não entram nas métricas de recuperação. O relatório
 separa abstenções corretas, falhas de requisição e respostas malformadas.
 O p95 em milissegundos inclui chamadas com falha. Resultados v1 e v2 não
 são diretamente comparáveis.
+
+### Academy — acompanhamento manual de estudos
+
+Na raiz, execute `python3 scripts/academy.py status` ou use o comando
+`academy status` do runtime. O runtime incorpora o script na compilação
+e requer Python 3. Apenas `sync` precisa de Chromium e Beautiful Soup 4.
+Ele lê o índice público da PortSwigger em um perfil temporário, sem login.
+Nenhum laboratório é iniciado. O histórico local fica em
+`~/.local/share/dany/academy.sqlite3`, separado do Turso e das campanhas.
+As conclusões são autodeclaradas. Não há sincronização da conta.
+
+- `sync` atualiza o catálogo preservando IDs locais e histórico.
+- `status`, `list` e `next` aceitam --topic e --level.
+- `attempt ID` registra tentativa pendente. `done ID` registra uma tentativa
+  concluída. Use apenas um por tentativa.
+- `review ID` registra que você lembrou o conceito. `again ID` registra
+  dificuldade. Os intervalos são de 1, 3, 7 e 14 dias.
+- `undo ID` remove o último lançamento daquele exercício.
+
+Substitua ID pelo número exibido em list. O progresso é compartilhado
+pelos processos da mesma conta local. O agendamento não retreina o modelo.
+
+### Prática adaptativa opcional
+
+Na pasta dany, use `cargo run -- study-learn --progress` para consultar os
+resultados sem chamar o provedor. `cargo run -- study-learn` executa uma
+rodada de duas chamadas ao modelo configurado, sujeitas à cobrança do provedor.
+A seleção, correção e gravação são automáticas dentro de cada rodada.
+Não há serviço em segundo plano.
+
+O catálogo fechado contém 18 questões de evidência, privacidade e comparação.
+Cada tema começa sem dica. A segunda pergunta usa outro exemplo e pode receber
+uma regra fixa do catálogo após um erro atual ou anterior. A cada quatro
+rodadas por tema a dica é omitida. Se menos da metade de pelo menos três
+revisões com dica acertar, o uso fica limitado a uma a cada cinco rodadas,
+respeitando as rodadas sem dica. Após três rodadas no mesmo tema, as perguntas
+começam a se repetir com papéis trocados.
+
+A tabela study_practice_v1 em ~/.local/share/dany/study-history.sqlite3
+guarda o tema, número da rodada, indicadores de acerto e dica, modelos
+informados e data UTC. As regras são locais. Não são gravados prompts nem
+respostas livres nesta tabela. O provedor pode manter seus próprios registros.
+Falhas de formato ou transporte não contam como aprendizagem. Os contadores
+são compartilhados entre modelos, mas um modelo pode responder diferente
+do anterior. Os números não provam retenção em questões inéditas.
+Este modo não importa campanhas, não altera o RAG e não treina pesos.

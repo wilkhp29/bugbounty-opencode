@@ -2,9 +2,16 @@ use super::Config;
 use anyhow::{Result, ensure};
 use clap::Subcommand;
 use serde_json::json;
+mod sql_study;
 
 #[derive(Subcommand)]
 pub enum Action {
+    /// Estude SQL seguro com explicações adaptativas e revisão curta.
+    Sql {
+        /// Apenas mostre o histórico de aprendizado.
+        #[arg(long)]
+        progress: bool,
+    },
     /// Practice one synthetic question. Only aggregate counts leave the device.
     Quiz,
     /// Show accuracy by pattern and the next review.
@@ -37,6 +44,7 @@ pub async fn run(cfg: &Config, action: Action) -> Result<()> {
     let db = &cfg.database;
     let model = cfg.ollama_model.as_str();
     match action {
+        Action::Sql { progress } => return sql_study::run(db, progress).await,
         Action::Quiz => return review(db, true).await,
         Action::Progress => return review(db, false).await,
         Action::Save => {
