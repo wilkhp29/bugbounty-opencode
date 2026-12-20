@@ -17,9 +17,21 @@ const TOPICS: [Concept; 3] = [
         id: "values",
         title: "Valores e estrutura",
         questions: [
-            ("Uma biblioteca busca um título digitado. Como passar o título?", "Parâmetro da consulta", "Junção de texto"),
-            ("Um nome de autor contém apóstrofo. Como preservar a grafia?", "Vincular o nome como valor", "Excluir a pontuação do nome"),
-            ("Um código de livro já foi validado. Como usá-lo na consulta?", "Manter o parâmetro", "Concatenar porque já foi validado"),
+            (
+                "Uma biblioteca busca um título digitado. Como passar o título?",
+                "Parâmetro da consulta",
+                "Junção de texto",
+            ),
+            (
+                "Um nome de autor contém apóstrofo. Como preservar a grafia?",
+                "Vincular o nome como valor",
+                "Excluir a pontuação do nome",
+            ),
+            (
+                "Um código de livro já foi validado. Como usá-lo na consulta?",
+                "Manter o parâmetro",
+                "Concatenar porque já foi validado",
+            ),
         ],
         explanations: [
             "Pense em um formulário impresso. Você escreve o título no espaço reservado, sem redesenhar o formulário. O parâmetro é esse espaço.",
@@ -32,9 +44,21 @@ const TOPICS: [Concept; 3] = [
         id: "identifiers",
         title: "Ordenação e identificadores",
         questions: [
-            ("O catálogo permite ordenar por ano ou título. Quem define os nomes das colunas?", "Uma tabela de opções do programa", "O texto recebido da interface"),
-            ("A interface pede uma ordenação desconhecida. O que fazer?", "Recusar ou usar uma opção fixa", "Aceitar se o texto for curto"),
-            ("Como representar a escolha entre crescente e decrescente?", "Mapear para duas direções fixas", "Usar um parâmetro de valor como palavra-chave"),
+            (
+                "O catálogo permite ordenar por ano ou título. Quem define os nomes das colunas?",
+                "Uma tabela de opções do programa",
+                "O texto recebido da interface",
+            ),
+            (
+                "A interface pede uma ordenação desconhecida. O que fazer?",
+                "Recusar ou usar uma opção fixa",
+                "Aceitar se o texto for curto",
+            ),
+            (
+                "Como representar a escolha entre crescente e decrescente?",
+                "Mapear para duas direções fixas",
+                "Usar um parâmetro de valor como palavra-chave",
+            ),
         ],
         explanations: [
             "Um elevador oferece botões de andares existentes. O usuário escolhe o destino, mas não desenha um andar novo.",
@@ -47,9 +71,21 @@ const TOPICS: [Concept; 3] = [
         id: "evidence",
         title: "Qualidade da evidência",
         questions: [
-            ("Um relatório mostra apenas um erro genérico. Qual conclusão é sustentada?", "A causa continua indeterminada", "SQLi confirmada"),
-            ("Uma tela não mostra erros. Isso comprova parametrização?", "Não, a tela não demonstra a implementação", "Sim, silêncio confirma a correção"),
-            ("Uma consulta revisada usa parâmetros. Qual é o alcance dessa evidência?", "A consulta revisada", "Todas as consultas da aplicação"),
+            (
+                "Um relatório mostra apenas um erro genérico. Qual conclusão é sustentada?",
+                "A causa continua indeterminada",
+                "SQLi confirmada",
+            ),
+            (
+                "Uma tela não mostra erros. Isso comprova parametrização?",
+                "Não, a tela não demonstra a implementação",
+                "Sim, silêncio confirma a correção",
+            ),
+            (
+                "Uma consulta revisada usa parâmetros. Qual é o alcance dessa evidência?",
+                "A consulta revisada",
+                "Todas as consultas da aplicação",
+            ),
         ],
         explanations: [
             "Um alarme indica que algo merece atenção. Sozinho, ele não identifica a causa.",
@@ -70,7 +106,11 @@ struct Score {
 
 fn ask((question, right, wrong): (&str, &str, &str)) -> Result<bool> {
     let first = chrono::Utc::now().timestamp_subsec_nanos() & 1 == 0;
-    let (a, b) = if first { (right, wrong) } else { (wrong, right) };
+    let (a, b) = if first {
+        (right, wrong)
+    } else {
+        (wrong, right)
+    };
     println!("\n{question}\nA) {a}\nB) {b}\nEscolha A ou B:");
     let mut line = String::new();
     std::io::stdin().read_line(&mut line)?;
@@ -79,35 +119,53 @@ fn ask((question, right, wrong): (&str, &str, &str)) -> Result<bool> {
         "B" | "b" => !first,
         _ => bail!("Rodada cancelada. Nenhuma resposta foi salva."),
     };
-    println!("{} Resposta: {right}.", if correct { "Acertou!" } else { "Revise." });
+    println!(
+        "{} Resposta: {right}.",
+        if correct { "Acertou!" } else { "Revise." }
+    );
     Ok(correct)
 }
 
 pub async fn run(db: &Connection, progress: bool) -> Result<()> {
-    db.execute("CREATE TABLE IF NOT EXISTS dany_sql_study_v1 (
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS dany_sql_study_v1 (
         topic TEXT NOT NULL CHECK(topic IN ('values','identifiers','evidence')),
         style INTEGER NOT NULL CHECK(style BETWEEN 0 AND 2),
         rounds INTEGER NOT NULL, first_hits INTEGER NOT NULL,
         review_hits INTEGER NOT NULL, recovered INTEGER NOT NULL,
-        PRIMARY KEY(topic,style))", ()).await?;
+        PRIMARY KEY(topic,style))",
+        (),
+    )
+    .await?;
     let mut scores = [[Score::default(); 3]; 3];
-    let mut rows = db.query("SELECT topic,style,rounds,first_hits,review_hits,recovered
-        FROM dany_sql_study_v1", ()).await?;
+    let mut rows = db
+        .query(
+            "SELECT topic,style,rounds,first_hits,review_hits,recovered
+        FROM dany_sql_study_v1",
+            (),
+        )
+        .await?;
     while let Some(row) = rows.next().await? {
         let id: String = row.get(0)?;
         let style: i64 = row.get(1)?;
         if let Some(i) = TOPICS.iter().position(|t| t.id == id)
             && let Some(slot) = scores[i].get_mut(style as usize)
         {
-            *slot = Score { rounds: row.get(2)?, first: row.get(3)?,
-                            review: row.get(4)?, recovered: row.get(5)? };
+            *slot = Score {
+                rounds: row.get(2)?,
+                first: row.get(3)?,
+                review: row.get(4)?,
+                recovered: row.get(5)?,
+            };
         }
     }
     drop(rows);
     let (next, style, total) = choose(&scores, progress);
     let topic = &TOPICS[next];
     println!("Próximo tema: {} · {}", topic.title, STYLES[style]);
-    if progress { return Ok(()); }
+    if progress {
+        return Ok(());
+    }
     let start = (total % 3) as usize;
     let first = ask(topic.questions[start])?;
     println!("\n{}: {}", STYLES[style], topic.explanations[style]);
@@ -115,14 +173,26 @@ pub async fn run(db: &Connection, progress: bool) -> Result<()> {
     let review = ask(topic.questions[(start + 1 + (total / 3 % 2) as usize) % 3])?;
     if !review {
         let alt = (style + 1) % 3;
-        println!("Outra perspectiva — {}: {}", STYLES[alt], topic.explanations[alt]);
+        println!(
+            "Outra perspectiva — {}: {}",
+            STYLES[alt], topic.explanations[alt]
+        );
     }
-    db.execute("INSERT INTO dany_sql_study_v1
+    db.execute(
+        "INSERT INTO dany_sql_study_v1
         (topic,style,rounds,first_hits,review_hits,recovered) VALUES (?1,?2,1,?3,?4,?5)
         ON CONFLICT(topic,style) DO UPDATE SET rounds=rounds+1,
         first_hits=first_hits+excluded.first_hits,review_hits=review_hits+excluded.review_hits,
         recovered=recovered+excluded.recovered",
-        (topic.id, style as i64, i64::from(first), i64::from(review), i64::from(!first && review))).await?;
+        (
+            topic.id,
+            style as i64,
+            i64::from(first),
+            i64::from(review),
+            i64::from(!first && review),
+        ),
+    )
+    .await?;
     println!("Rodada registrada. Use study sql --progress para acompanhar.");
     Ok(())
 }
@@ -143,8 +213,10 @@ fn choose(scores: &[[Score; 3]; 3], progress: bool) -> (usize, usize, i64) {
             println!("{} — {rounds} rodada(s)", topic.title);
             for (label, s) in STYLES.iter().zip(scores[i]) {
                 if s.rounds > 0 {
-                    println!("  {label}: início {}/{}, revisão {}/{}, erros corrigidos {}",
-                             s.first, s.rounds, s.review, s.rounds, s.recovered);
+                    println!(
+                        "  {label}: início {}/{}, revisão {}/{}, erros corrigidos {}",
+                        s.first, s.rounds, s.review, s.rounds, s.recovered
+                    );
                 }
             }
         }
@@ -156,10 +228,12 @@ fn choose(scores: &[[Score; 3]; 3], progress: bool) -> (usize, usize, i64) {
     let style = if stats[least].rounds == 0 || total % 4 == 0 {
         least
     } else {
-        (0..3).max_by(|&a, &b| {
-            let rate = |s: Score| (s.review + 1) as f64 / (s.rounds + 2) as f64;
-            rate(stats[a]).total_cmp(&rate(stats[b]))
-        }).unwrap()
+        (0..3)
+            .max_by(|&a, &b| {
+                let rate = |s: Score| (s.review + 1) as f64 / (s.rounds + 2) as f64;
+                rate(stats[a]).total_cmp(&rate(stats[b]))
+            })
+            .unwrap()
     };
     (next, style, total)
 }
