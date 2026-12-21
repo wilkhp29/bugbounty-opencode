@@ -3,6 +3,7 @@ use anyhow::{Result, ensure};
 use clap::Subcommand;
 use serde_json::json;
 mod sql_study;
+mod graph;
 
 #[derive(Subcommand)]
 pub enum Action {
@@ -109,19 +110,20 @@ pub async fn run(cfg: &Config, action: Action) -> Result<()> {
                 "Invalid topic"
             );
             let vector = serde_json::to_string(&cfg.embed(&topic).await?)?;
+            let use_graph = std::env::var("DANY_STUDY_GRAPH").as_deref() != Ok("0");
             let mut rows = db
                 .query(
                     "SELECT id,lesson,source,reviews,debt,
                 vector_distance_cos(embedding,vector32(?2)) AS distance
                 FROM dany_study_v1 WHERE model=?1
-                ORDER BY (vector_distance_cos(embedding,vector32(?2))-0.03*debt),id LIMIT 10",
+                ORDER BY (vector_distance_cos(embedding,vector32(?2))-0.03*debt),id LIMIT 64",
                     (model, vector.as_str()),
                 )
                 .await?;
-            let mut context = String::new();
+            let mut candidates = Vec::new();
             while let Some(row) = rows.next().await? {
                 let distance: f64 = row.get(5)?;
-                if !distance.is_finite() || distance > 0.55 {
+                if !distance.is_finite() {
                     continue;
                 }
                 let id: String = row.get(0)?;
@@ -130,6 +132,17 @@ pub async fn run(cfg: &Config, action: Action) -> Result<()> {
                 if !CARDS.contains(&(id.as_str(), lesson.as_str(), source.as_str())) {
                     continue;
                 }
+                let graph_boost = if use_graph { graph::boost(&topic, &id) } else { 0.0 };
+                if distance > 0.55 && !(graph_boost >= 0.15 && distance <= 0.70) {
+                    continue;
+                }
+                let debt: i64 = row.get(4)?;
+                let score = distance - 0.03 * debt as f64 - graph_boost;
+                candidates.push((score, id, lesson, source));
+            }
+            candidates.sort_by(|a,b| a.0.total_cmp(&b.0).then_with(||a.1.cmp(&b.1)));
+            let mut context = String::new();
+            for (_, id, lesson, source) in candidates {
                 let card = format!("[{id}] {lesson} ({source})\n");
                 if context.chars().count() + card.chars().count() <= chars as usize {
                     context.push_str(&card);
