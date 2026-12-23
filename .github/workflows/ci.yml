@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - run: python3 -m py_compile scripts/*.py
       - run: bash -n scripts/dany-rag.sh
       - run: bash -n scripts/build-dany-rag.sh
 

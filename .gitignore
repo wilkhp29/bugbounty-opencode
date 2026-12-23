@@ -3,6 +3,7 @@
 /rag/.env
 /scripts/__pycache__/
 /work/
+/dany/work/
 
 .env
 .env.local
