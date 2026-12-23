@@ -80,3 +80,33 @@ causalidade. O mecanismo adapta a seleção e não retreina o modelo.
 A tabela Turso dany_sql_study_v1 guarda apenas códigos de tema e estilo e
 contagens agregadas, compartilhadas por quem usa o mesmo banco. Não lê
 campanhas, não envia as respostas ao LLM e não armazena texto livre.
+
+### Biblioteca de fundamentos e auditoria
+
+A partir da raiz, `scripts/dany-rag.sh study audit` conta cartões do modelo
+de embedding ativo, correspondências exatas com o catálogo compilado, textos
+duplicados, entradas não reconhecidas e tamanhos de vetor. A auditoria
+abrange dany_study_v1, não mede as demais tabelas. Execute study save após
+compilar o RAG para sincronizar cartões sem zerar as revisões.
+
+- `python3 scripts/study_recall.py` mede a posição dos IDs esperados em
+  36 perguntas de cobertura definidas antes da expansão.
+- `python3 scripts/study_recall.py --scenarios` usa 12 paráfrases adicionais.
+- Cada pergunta consulta o comando study recall com orçamento padrão de
+  900 caracteres. Zero significa ausência no contexto entregue. A métrica
+  top1 conta os primeiros lugares; top3 conta posições de um a três.
+- Os conjuntos foram usados no desenvolvimento, inclusive para revisar duas
+  explicações. Não são avaliações cegas de generalização ou da LLM.
+- Só o módulo de estudos consulta esses cartões. O quiz e o benchmark
+  study-pt-v2 têm bancos de perguntas próprios. A busca não é uma chamada
+  automática do perfil do OpenCode.
+
+- `python3 scripts/study_recall.py --final` usa 12 perguntas formuladas
+  após os ajustes, sem nova calibração. São apenas duas por área.
+
+Na avaliação com bge-m3, a cobertura em primeiro lugar passou de 5/36
+com cinco cartões para 36/36 com 49. IDs ausentes contam como erro.
+Nas paráfrases, o primeiro lugar passou de 9/12 para 11/12 após revisar
+dois cartões, e os três primeiros de 10/12 para 12/12. No conjunto final,
+ambas as métricas ficaram em 11/12. O cartão eng-regressao ficou fora
+do contexto retornado. Esses resultados medem a recuperação por ID.

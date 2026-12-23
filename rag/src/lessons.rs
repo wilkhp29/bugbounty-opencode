@@ -7,6 +7,8 @@ mod sql_study;
 
 #[derive(Subcommand)]
 pub enum Action {
+    /// Count matching, missing and unrecognized educational cards.
+    Audit,
     /// Estude SQL seguro com explicações adaptativas e revisão curta.
     Sql {
         /// Apenas mostre o histórico de aprendizado.
@@ -59,12 +61,262 @@ const CARDS: &[(&str, &str, &str)] = &[
         "Sessões: renove o identificador ao mudar privilégios e invalide a sessão no servidor ao sair.",
         "OWASP Session Management Cheat Sheet",
     ),
+    (
+        "arc-falha",
+        "Degradação controlada mantém a função principal disponível se um serviço auxiliar falhar. Uma biblioteca pode mostrar o catálogo sem recomendações. Indique dados desatualizados e nunca dispense autorização para manter disponibilidade.",
+        "https://learn.microsoft.com/en-us/azure/architecture/guide/design-principles/",
+    ),
+    (
+        "arc-fila",
+        "Filas absorvem picos de pedidos. O produtor enfileira tarefas e consumidores trabalham no ritmo sustentável. Monitore idade da tarefa mais antiga e tamanho da fila. Se a entrada superar a saída continuamente, a espera crescerá.",
+        "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling",
+    ),
+    (
+        "arc-circuito",
+        "O disjuntor de software interrompe temporariamente chamadas a uma dependência após falhas repetidas. Aberto, falha rápido. Semiaberto, permite poucas tentativas de recuperação. Fechado, volta ao fluxo normal. Defina tempo limite separado.",
+        "https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker",
+    ),
+    (
+        "arc-escala",
+        "Escala horizontal adiciona réplicas para atender mais usuários. A vertical aumenta a capacidade de uma máquina. Antes de ampliar o serviço, meça o gargalo compartilhado: novas réplicas não resolvem sozinhas a saturação do banco.",
+        "https://learn.microsoft.com/en-us/azure/architecture/guide/design-principles/",
+    ),
+    (
+        "arc-estado",
+        "Estado de sessão na memória de uma única instância se perde quando ela reinicia. Para requisições atendidas por réplicas diferentes, mantenha o estado necessário em armazenamento compartilhado com expiração e controle de acesso.",
+        "https://learn.microsoft.com/en-us/azure/architecture/guide/design-principles/",
+    ),
+    (
+        "arc-acoplamento",
+        "Baixo acoplamento permite atualizar módulos independentemente. Defina contratos estáveis, preserve compatibilidade de campos e teste consumidores existentes antes de retirar versões antigas. Uma interface explícita reduz dependência dos detalhes internos.",
+        "https://learn.microsoft.com/en-us/azure/architecture/guide/design-principles/",
+    ),
+    (
+        "arc-redundancia",
+        "Redundância exige independência. Duas réplicas que dependem do mesmo disco continuam vulneráveis à perda desse disco. Registre dependências comuns e valide a restauração de dados separadamente da troca de servidor.",
+        "https://learn.microsoft.com/en-us/azure/architecture/guide/design-principles/",
+    ),
+    (
+        "arc-entrega",
+        "Consumidores de fila podem receber a mesma tarefa novamente. Um identificador de operação e o registro atômico do resultado evitam lançar duas vezes uma mesma cobrança. Isole mensagens que falham repetidamente para revisão.",
+        "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling",
+    ),
+    (
+        "net-dns",
+        "O DNS traduz nomes de domínio em endereços de rede. Um resolvedor recursivo consulta seu cache e, quando necessário, segue delegações até a resposta autoritativa. Registros A representam IPv4 e AAAA, IPv6.",
+        "https://www.cloudflare.com/learning/dns/what-is-dns/",
+    ),
+    (
+        "net-cache",
+        "O cache DNS pode conservar o endereço anterior depois de uma mudança de IP. O TTL indica por quanto tempo a resposta pode ser reutilizada. Resolvedores que consultaram o domínio em horários diferentes podem divergir temporariamente.",
+        "https://www.cloudflare.com/learning/dns/what-is-dns/",
+    ),
+    (
+        "net-tls",
+        "HTTPS usa TLS para confidencialidade, integridade e autenticação do servidor em trânsito. O cliente verifica o certificado e o nome esperado. O canal protegido não decide quais recursos cada usuário pode acessar.",
+        "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Transport_Layer_Security",
+    ),
+    (
+        "net-http",
+        "HTTP é uma troca entre cliente e servidor. O pedido identifica método e destino. A resposta traz código de estado. Ambos podem incluir cabeçalhos e conteúdo. O significado do conteúdo depende do método e do estado.",
+        "https://www.rfc-editor.org/rfc/rfc9110.html",
+    ),
+    (
+        "net-idem",
+        "Uma operação HTTP idempotente tem o mesmo efeito pretendido quando repetida com os mesmos dados. PUT e DELETE têm essa semântica, mas o código de resposta pode mudar. Idempotência não significa ausência de efeitos.",
+        "https://www.rfc-editor.org/rfc/rfc9110.html",
+    ),
+    (
+        "net-status",
+        "HTTP 401 indica falta de credenciais de autenticação válidas e inclui um desafio de autenticação. Em 403 o servidor entendeu o pedido e recusou atendê-lo. Um código isolado não prova a causa interna da recusa.",
+        "https://www.rfc-editor.org/rfc/rfc9110.html",
+    ),
+    (
+        "net-safe",
+        "Métodos HTTP seguros, como GET e HEAD, não pedem mudança de estado ao recurso. Ainda pode haver efeitos indiretos, como registros de acesso. HEAD obtém metadados sem o conteúdo de uma resposta GET.",
+        "https://www.rfc-editor.org/rfc/rfc9110.html",
+    ),
+    (
+        "net-tipo",
+        "Content-Type identifica o tipo da representação enviada. Accept indica as preferências do cliente. Uma resposta 200 com HTML não equivale automaticamente aos dados JSON esperados. Confira formato e significado antes de interpretar.",
+        "https://www.rfc-editor.org/rfc/rfc9110.html",
+    ),
+    (
+        "eng-input",
+        "Validação sintática verifica formato e tipo. Validação semântica verifica regras de negócio. Uma reserva pode conter duas datas válidas e ainda terminar antes de começar. Valide no servidor e dê mensagens claras ao usuário.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html",
+    ),
+    (
+        "eng-deps",
+        "Um inventário de componentes de software, ou SBOM, associa a versão distribuída às bibliotecas diretas e indiretas. Registre versões resolvidas e fornecedores. Compare o inventário com os artefatos entregues e mantenha responsáveis pelas atualizações.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
+    ),
+    (
+        "eng-build",
+        "A proveniência do pacote liga o artefato publicado ao código e ao processo de construção. Confira assinatura e identidade esperada do emissor. Um resumo criptográfico obtido junto com o arquivo, sem fonte confiável, não prova autoria.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
+    ),
+    (
+        "eng-ssdf",
+        "O SSDF organiza segurança no ciclo de desenvolvimento: preparar a organização, proteger o software, produzir versões seguras e responder a problemas. Traduza requisitos em critérios de aceite, responsáveis e evidências de revisão.",
+        "https://csrc.nist.gov/pubs/sp/800/218/final",
+    ),
+    (
+        "eng-regressao",
+        "Uma correção sustentável cobre a causa e casos semelhantes. Documente o comportamento esperado, acrescente um teste de regressão e registre em quais versões a mudança foi entregue. Um teste aprovado tem alcance limitado ao que foi exercitado.",
+        "https://csrc.nist.gov/pubs/sp/800/218/final",
+    ),
+    (
+        "eng-log",
+        "Um registro útil reúne instante, tipo de evento, resultado e identificador de correlação. Restrinja acesso, proteja a integridade e defina retenção. Um identificador aleatório de requisição pode correlacionar eventos sem copiar dados pessoais.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
+    ),
+    (
+        "id-minimo",
+        "Princípio do privilégio mínimo: pessoas e serviços recebem apenas os direitos necessários à função atual. Quando um funcionário muda de cargo ou setor, remova as permissões anteriores sem justificativa. Revise acessos temporários e contas de serviço.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+    ),
+    (
+        "id-default",
+        "Negação por padrão: se não existe regra explícita autorizando a ação, o acesso deve ser recusado. Aplique a política no servidor inclusive para recursos novos e quando faltarem informações para decidir.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+    ),
+    (
+        "id-reaut",
+        "Reautenticação confirma novamente a identidade antes de ações sensíveis, como mudar o e-mail de recuperação, ou após eventos de risco. Uma sessão antiga não é prova de presença atual. Reavalie a sessão após a confirmação.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+    ),
+    (
+        "id-atributos",
+        "O controle por papéis considera funções atribuídas. O controle por atributos combina propriedades da pessoa, recurso, ação e contexto. Relações como titularidade também podem ser decisivas. Documente quais condições devem valer juntas.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+    ),
+    (
+        "id-mfa",
+        "Autenticação multifator combina categorias independentes, como conhecimento e posse. Duas senhas continuam na mesma categoria. Considere como a recuperação de conta mantém a proteção quando um fator é perdido.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+    ),
+    (
+        "id-tempo",
+        "Expiração por inatividade encerra uma sessão ociosa. O prazo absoluto limita sua duração total mesmo se houver atividade. O servidor deve impor os dois prazos e invalidar a sessão no encerramento.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+    ),
+    (
+        "tm-escopo",
+        "Escopo de modelagem de ameaças define o sistema analisado, usuários, dependências externas, componentes excluídos e premissas. Nomeie quem valida cada premissa. Uma exclusão não elimina a dependência associada.",
+        "https://owasp.org/www-community/Threat_Modeling",
+    ),
+    (
+        "tm-ativo",
+        "Ativos são bens ou capacidades cujo dano importa. Identifique dados pessoais, integridade de registros e disponibilidade do serviço. Para cada ativo, descreva quem depende dele e qual seria a consequência de sua perda.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+    ),
+    (
+        "tm-fluxo",
+        "Um diagrama de fluxo de dados mostra entidades externas, processos, armazenamentos e setas com dados em trânsito. Nomeie os dados transferidos e os limites de confiança. Revise o desenho com quem mantém cada componente.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+    ),
+    (
+        "tm-fronteira",
+        "Uma fronteira de confiança marca mudança de autoridade ou premissas entre componentes. Ao atravessá-la, documente quem afirma a identidade, quem valida os dados e qual controle limita o acesso. Uma rede interna também pode conter fronteiras.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+    ),
+    (
+        "tm-risco",
+        "Priorize riscos combinando impacto e probabilidade com critérios claros. Registre incerteza, controles existentes, responsável e risco residual. Quando faltarem dados, declare a incerteza em vez de inventar uma probabilidade precisa.",
+        "https://owasp.org/www-community/Threat_Modeling",
+    ),
+    (
+        "tm-revisao",
+        "Revise o modelo de ameaças quando mudar arquitetura, fluxo, regra de negócio ou dependência. Associe cada controle a uma evidência de verificação. Registre o que permanece em aberto e quem aceita o risco residual.",
+        "https://owasp.org/www-community/Threat_Modeling",
+    ),
+    (
+        "tm-resposta",
+        "Tratar riscos pode envolver eliminar a atividade, reduzir a exposição, transferir parte da responsabilidade ou aceitar o risco residual. Uma decisão de aceitação deve ter justificativa, autoridade responsável e data de revisão.",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+    ),
+    (
+        "tm-objetivo",
+        "Uma sessão de modelagem responde quatro questões: qual sistema está em análise, o que pode dar errado, como reduzir os riscos e como saber se a resposta foi adequada. Reavalie as respostas com evidências.",
+        "https://owasp.org/www-community/Threat_Modeling",
+    ),
+    (
+        "rc-linha",
+        "A linha do tempo reconstrói o incidente com início, detecção, decisões, mitigação e recuperação. Normalize fusos e identifique a fonte de cada horário. Marque estimativas e separe o momento da falha do momento do alerta.",
+        "https://sre.google/workbook/postmortem-culture/",
+    ),
+    (
+        "rc-hipotese",
+        "Uma hipótese causal prevê observações verificáveis. Liste explicações alternativas e o que seria incompatível com cada uma. Procure evidência independente. Uma coincidência temporal isolada não demonstra causalidade.",
+        "https://sre.google/sre-book/effective-troubleshooting/",
+    ),
+    (
+        "rc-impacto",
+        "Meça impacto por usuários afetados, duração e operações prejudicadas. Informe o denominador e a faixa de incerteza. Uma média global pode ocultar perdas concentradas em uma região ou grupo.",
+        "https://sre.google/workbook/postmortem-culture/",
+    ),
+    (
+        "rc-fatores",
+        "O gatilho é o evento que iniciou o incidente. Fatores contribuintes explicam por que o sistema permitiu o problema ou ampliou o dano. Por exemplo, uma alteração iniciou a falha e a falta de alertas prolongou a indisponibilidade.",
+        "https://sre.google/sre-book/postmortem-culture/",
+    ),
+    (
+        "rc-acao",
+        "Acompanhamento da retrospectiva: transforme cada melhoria em uma ação corretiva com responsável, prazo, prioridade e critério de conclusão. Revise pendências após o incidente e confirme se a entrega reduziu a recorrência ou o impacto.",
+        "https://sre.google/workbook/postmortem-culture/",
+    ),
+    (
+        "rc-cultura",
+        "Uma retrospectiva sem culpa examina as informações disponíveis no momento das decisões e as condições do sistema. Substitua julgamentos pessoais por fatos e melhorias concretas. Mantenha responsabilidade clara pelo acompanhamento.",
+        "https://sre.google/sre-book/postmortem-culture/",
+    ),
+    (
+        "rc-mitigacao",
+        "Mitigação reduz o impacto imediato. Correção permanente trata a causa. Restaurar o serviço após reverter uma mudança fornece uma pista, mas não prova sozinho qual detalhe causou o problema. Registre o que ainda é desconhecido.",
+        "https://sre.google/sre-book/effective-troubleshooting/",
+    ),
+    (
+        "rc-deteccao",
+        "Avalie como o incidente foi percebido. Compare o primeiro sintoma com o primeiro alerta útil e a resposta da equipe. Diferencie ausência de falha de ausência de telemetria e defina como medir o efeito das melhorias.",
+        "https://sre.google/workbook/postmortem-culture/",
+    ),
 ];
 
 pub async fn run(cfg: &Config, action: Action) -> Result<()> {
     let db = &cfg.database;
     let model = cfg.ollama_model.as_str();
     match action {
+        Action::Audit => {
+            let mut rows = db
+                .query(
+                    "SELECT id, lesson, source, length(embedding) FROM dany_study_v1 WHERE model=?1",
+                    [model],
+                )
+                .await?;
+            let mut matched = 0;
+            let mut total = 0;
+            let mut distinct = std::collections::HashSet::new();
+            let mut lengths = std::collections::BTreeSet::new();
+            while let Some(row) = rows.next().await? {
+                let id: String = row.get(0)?;
+                let lesson: String = row.get(1)?;
+                let source: String = row.get(2)?;
+                let bytes: i64 = row.get(3)?;
+                total += 1;
+                lengths.insert(bytes);
+                if CARDS.contains(&(id.as_str(), lesson.as_str(), source.as_str())) {
+                    matched += 1;
+                }
+                distinct.insert(lesson);
+            }
+            println!(
+                "{}",
+                json!({"stored":total,"matched":matched,"missing":CARDS.len()-matched,
+                    "unrecognized":total-matched,"duplicate_text":total-distinct.len(),
+                    "embedding_bytes":lengths})
+            );
+        }
         Action::Sql { progress } => return sql_study::run(db, progress).await,
         Action::Quiz => return review(db, true).await,
         Action::Progress => return review(db, false).await,
