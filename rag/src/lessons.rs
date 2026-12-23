@@ -2,8 +2,8 @@ use super::Config;
 use anyhow::{Result, ensure};
 use clap::Subcommand;
 use serde_json::json;
-mod sql_study;
 mod graph;
+mod sql_study;
 
 #[derive(Subcommand)]
 pub enum Action {
@@ -132,7 +132,11 @@ pub async fn run(cfg: &Config, action: Action) -> Result<()> {
                 if !CARDS.contains(&(id.as_str(), lesson.as_str(), source.as_str())) {
                     continue;
                 }
-                let graph_boost = if use_graph { graph::boost(&topic, &id) } else { 0.0 };
+                let graph_boost = if use_graph {
+                    graph::boost(&topic, &id)
+                } else {
+                    0.0
+                };
                 if distance > 0.55 && !(graph_boost >= 0.15 && distance <= 0.70) {
                     continue;
                 }
@@ -140,7 +144,7 @@ pub async fn run(cfg: &Config, action: Action) -> Result<()> {
                 let score = distance - 0.03 * debt as f64 - graph_boost;
                 candidates.push((score, id, lesson, source));
             }
-            candidates.sort_by(|a,b| a.0.total_cmp(&b.0).then_with(||a.1.cmp(&b.1)));
+            candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
             let mut context = String::new();
             for (_, id, lesson, source) in candidates {
                 let card = format!("[{id}] {lesson} ({source})\n");

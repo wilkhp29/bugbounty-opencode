@@ -238,3 +238,42 @@ Falhas de formato ou transporte não contam como aprendizagem. Os contadores
 são compartilhados entre modelos, mas um modelo pode responder diferente
 do anterior. Os números não provam retenção em questões inéditas.
 Este modo não importa campanhas, não altera o RAG e não treina pesos.
+
+## Caderno local de estudos e documentação
+
+Use Python 3.11+ com SQLite e suporte a serialize para o backup. O caderno
+guarda apenas texto fornecido manualmente, sem importar conversas do OpenCode.
+Cada versão é um documento completo de até 64 KiB em UTF-8. Em outra janela,
+use o mesmo usuário do sistema e o mesmo título.
+
+```bash
+printf '%s\n' 'Resumo da aula sobre índices SQLite' | python3 scripts/study_notes.py salvar Banco --base 0
+python3 scripts/study_notes.py listar
+python3 scripts/study_notes.py ler Banco
+python3 scripts/study_notes.py historico Banco
+python3 scripts/study_notes.py ler Banco --version 1
+python3 scripts/study_notes.py verificar
+python3 scripts/study_notes.py backup "$HOME/caderno-$(date +%s).sqlite3"
+python3 scripts/study_notes.py modelo
+```
+
+Para salvar uma edição use `salvar Banco --base 1 < resumo.md`, ajustando a
+versão esperada. Sem --base a gravação aceita a versão mais recente.
+Use `restaurar Banco --version 1 --base 2` para copiar a primeira versão
+sobre a segunda como nova revisão. Textos consecutivos idênticos não criam
+revisões. O histórico usa UTC. O comando modelo imprime um formulário de
+correção para preenchimento manual.
+
+O banco fica em ~/.local/share/dany/notes/notes.sqlite3. O texto e as
+cópias ficam sem criptografia. Não inclua credenciais nem dados pessoais.
+O backup verifica o banco e exige um arquivo novo. A verificação SHA-256
+detecta alterações acidentais no texto, título ou número da versão, mas
+não autentica o autor nem detecta a exclusão de linhas completas.
+
+## Alerta de contexto
+
+`python3 scripts/dany_health.py --budget 32000` usa o orçamento local informado.
+O campo context.percent compara a última amostra com esse valor. O nível
+warning começa em 80% e limit em 100%. Ambos geram alertas. Sem amostra
+válida o nível é unknown. O comando só observa o uso no momento da consulta.
+Não compacta mensagens nem abre outra janela.

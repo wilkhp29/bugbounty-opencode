@@ -1,4 +1,5 @@
 """Private, read-only health snapshot. Never prints message text or identifiers."""
+import argparse
 from collections import Counter
 from contextlib import closing
 import json
@@ -24,7 +25,20 @@ def router(conn):
     return dict(samples=sum(statuses.values()), statuses=statuses, route_changes=changes)
 
 
-def profile(conn):
+def usage(context):
+    latest = context["latest"]
+    budget = context["budget"]
+    if latest is None:
+        return {"percent": None, "level": "unknown"}
+    level = "normal"
+    if latest >= budget:
+        level = "limit"
+    elif latest * 5 >= budget * 4:
+        level = "warning"
+    return {"percent": round(100 * latest / budget, 2), "level": level}
+
+
+def profile(conn, budget=32000):
     row = conn.execute("""SELECT id FROM session_v2
         WHERE lower(agent)='dany' AND parent_id IS NULL AND time_archived IS NULL
         ORDER BY time_updated DESC LIMIT 1""").fetchone()
@@ -61,9 +75,11 @@ def profile(conn):
         report = classify(group)
         counts[report["status"]] += 1
         sensitive_assistant += report["sensitive_messages"]
+    context = context_summary(conn, sid, budget)
+    context.update(usage(context))
     return dict(available=True, turns=counts, user_privacy_flags=sensitive_user,
                 assistant_privacy_flags=sensitive_assistant,
-                context=context_summary(conn, sid, 32000))
+                context=context)
 
 
 def read(path, handler):
@@ -78,7 +94,12 @@ def read(path, handler):
 
 
 if __name__ == "__main__":
-    oc = read(db, profile)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--budget", type=int, default=32000, help="Local token budget")
+    args = parser.parse_args()
+    if args.budget <= 0:
+        parser.error("--budget must be positive")
+    oc = read(db, lambda conn: profile(conn, args.budget))
     gateway = read(Path.home()/".9router/db/data.sqlite", router)
     alerts = []
     if oc["available"]:
@@ -86,7 +107,9 @@ if __name__ == "__main__":
             alerts.append("transcript_in_text")
         if oc["user_privacy_flags"] or oc["assistant_privacy_flags"]:
             alerts.append("possible_private_data")
-        if (oc["context"]["latest"] or 0) >= oc["context"]["budget"]:
+        if oc["context"]["level"] == "warning":
+            alerts.append("context_near_budget")
+        elif oc["context"]["level"] == "limit":
             alerts.append("context_budget")
     if gateway.get("samples", 0) > gateway.get("statuses", {}).get("ok", 0):
         alerts.append("router_non_ok")
