@@ -108,7 +108,8 @@ class HealthTests(unittest.TestCase):
         code, report = self.cli()
         self.assertEqual(code, 2)
         self.assertEqual(report["opencode"]["context"]["excess_tokens"], 10)
-        self.assertCountEqual(report["alerts"], ["privacy_unavailable", "router_unavailable",
+        self.assertCountEqual(report["alerts"], ["session_metrics_unavailable",
+                                                 "privacy_unavailable", "router_unavailable",
                                                  "context_budget"])
 
     def test_missing_session(self):
@@ -121,6 +122,7 @@ class HealthTests(unittest.TestCase):
     def full_schema(self):
         self.sample(10)
         self.conn.executescript("""
+            ALTER TABLE session_v2 ADD COLUMN idle_outcome DEFAULT 'succeeded';
             ALTER TABLE session_message ADD COLUMN id;
             UPDATE session_message SET id=1;
             CREATE TABLE session_part(message_id,session_id,type,call_id,data,ordinal);

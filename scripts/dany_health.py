@@ -152,6 +152,8 @@ def main():
                read(Path.home()/".9router/db/data.sqlite", router))
     alerts = []
     session = oc.get("session", {})
+    if session and (session.get("parent") == "unavailable" or session.get("tool_errors") is None):
+        alerts.append("session_metrics_unavailable")
     if session.get("parent") == "failed":
         alerts.append("parent_failed")
     if session.get("children_failed"):
@@ -185,7 +187,7 @@ def main():
     elif gateway.get("samples", 0) > gateway.get("statuses", {}).get("ok", 0):
         alerts.append("router_non_ok")
     print(json.dumps(dict(opencode=oc, router=gateway, alerts=alerts), indent=2))
-    unavailable = {"session_unavailable", "privacy_unavailable", "context_unknown",
+    unavailable = {"session_unavailable", "session_metrics_unavailable", "privacy_unavailable", "context_unknown",
                    "router_unavailable"}
     return 2 if unavailable.intersection(alerts) else int(bool(alerts))
 
