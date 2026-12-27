@@ -38,6 +38,36 @@ def usage(context):
     return {"percent": round(100 * latest / budget, 2), "level": level}
 
 
+def session_health(conn, sid):
+    result = {}
+    try:
+        parent, children, failed, unknown = conn.execute("""
+            SELECT p.idle_outcome, count(c.id),
+                   count(CASE WHEN c.idle_outcome='failed' THEN 1 END),
+                   count(CASE WHEN c.id IS NOT NULL AND
+                     coalesce(c.idle_outcome,'') NOT IN ('succeeded','failed') THEN 1 END)
+            FROM session_v2 p LEFT JOIN session_v2 c ON c.parent_id=p.id
+            WHERE p.id=? GROUP BY p.id,p.idle_outcome
+        """, (sid,)).fetchone()
+        result.update(parent=parent if parent in ("succeeded", "failed") else "unknown",
+                      children=children, children_failed=failed, children_unknown=unknown)
+    except sqlite3.Error:
+        result["parent"] = "unavailable"
+    try:
+        errors, missing = conn.execute("""
+            SELECT count(*), count(CASE WHEN
+                lower(json_extract(data,'$.state.error')) LIKE '%file%not found%'
+                OR lower(json_extract(data,'$.state.error')) LIKE '%no such file%'
+                THEN 1 END)
+            FROM session_part WHERE session_id=? AND type='tool'
+              AND json_extract(data,'$.state.status')='error'
+        """, (sid,)).fetchone()
+        result.update(tool_errors=errors, possible_missing_files=missing)
+    except sqlite3.Error:
+        result["tool_errors"] = None
+    return result
+
+
 def profile(conn, budget=32000, context_only=False):
     row = conn.execute("""SELECT id FROM session_v2
         WHERE lower(agent)='dany' AND parent_id IS NULL AND time_archived IS NULL
@@ -47,16 +77,20 @@ def profile(conn, budget=32000, context_only=False):
     sid = row[0]
     context = context_summary(conn, sid, budget)
     context.update(usage(context))
+    context["compactions"] = conn.execute(
+        "SELECT count(*) FROM session_message WHERE session_id=? AND type='compaction'",
+        (sid,)).fetchone()[0]
     if context["latest"] is not None:
         balance = budget - context["latest"]
         context.update(remaining_tokens=max(0, balance), excess_tokens=max(0, -balance))
     if context_only:
         return dict(available=True, context=context)
+    health = session_health(conn, sid)
     try:
-        return dict(available=True, context=context, privacy_available=True,
+        return dict(available=True, context=context, session=health, privacy_available=True,
                     **message_stats(conn, sid))
     except (sqlite3.Error, ValueError, TypeError, AttributeError):
-        return dict(available=True, context=context, privacy_available=False)
+        return dict(available=True, context=context, session=health, privacy_available=False)
 
 
 def message_stats(conn, sid):
@@ -117,6 +151,17 @@ def main():
     gateway = ({"skipped": True} if args.context_only else
                read(Path.home()/".9router/db/data.sqlite", router))
     alerts = []
+    session = oc.get("session", {})
+    if session.get("parent") == "failed":
+        alerts.append("parent_failed")
+    if session.get("children_failed"):
+        alerts.append("child_failed")
+    if session.get("children_unknown"):
+        alerts.append("child_outcome_unknown")
+    if session.get("tool_errors"):
+        alerts.append("tool_errors")
+    if session.get("possible_missing_files"):
+        alerts.append("possible_missing_file")
     if not oc["available"]:
         alerts.append("session_unavailable")
     if oc.get("privacy_available") is False:
