@@ -1,0 +1,59 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dany • Laboratório de estudos</title>
+<style>
+body{margin:4vh auto;padding:0 5%;max-width:820px;background:#f5f4ee;color:#153738;font:18px/1.5 system-ui}
+small{letter-spacing:.1em;color:#38635d}h1{font:clamp(32px,6vw,54px) Georgia;margin:15px 0}section{background:white;border:1px solid #d4dfdb;padding:5%;border-radius:20px;margin:22px 0}button,select{background:#e4f1ed;color:inherit;border:1px solid #8cb3aa;border-radius:9px;padding:11px;margin:4px;font:inherit;cursor:pointer}button:hover,button[aria-pressed=true]{color:white;background:#105d55}button:disabled{cursor:default;opacity:.75}#mapa{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:25px 0}b{padding:10px;background:#ffe4ad;border-radius:8px}#res{border-left:4px solid #db9223;padding-left:14px}footer{font-size:15px}h2{font-size:22px}
+</style>
+<small>DANY / ESTUDO LOCAL</small><h1>Qual é o sentido da mudança?</h1>
+Escolha um tema e siga a seta. Depois, teste o que aprendeu sem consultar o mapa.
+<section><label>Tema <select id="tema"><option>Estados da água</option><option>Qualidade de software</option><option>Como a internet funciona</option></select></label>
+<details open id="painel"><summary>Mapa de conceitos</summary><div id="links"></div><div id="mapa"></div><p id="nota"></p></details></section>
+<section><small id="progresso"></small><h2 id="questao"></h2><div id="opcoes"></div><p id="res" role="status"></p><button id="seguir">Próxima pergunta</button></section>
+<footer id="local">O histórico deste exercício fica neste navegador. Este protótipo funciona sem consultar a Dany.</footer>
+<script>
+const el=id=>document.getElementById(id)
+const temas=[
+[['Gelo','Fusão','Água líquida','O sólido vira líquido.','Um cubo de gelo derreteu no prato. O que aconteceu?','A neve virou água na calçada. Qual foi o processo?'],
+['Água líquida','Solidificação','Gelo','O líquido vira sólido.','A água da forma congelou. Qual foi o processo?','Uma poça virou gelo à noite. O que aconteceu?'],
+['Água líquida','Evaporação','Vapor','O líquido passa lentamente para o ar como vapor.','Uma camiseta secou no varal. Qual processo explica isso?','A poça sumiu aos poucos no sol. Qual foi a mudança?'],
+['Vapor','Condensação','Água líquida','O vapor vira gotas de líquido.','Por que surgiram gotas do lado de fora do copo gelado?','O vapor formou gotas no espelho. Qual foi a mudança?']],
+[['Defeito corrigido','Teste de regressão','Verificação em novas versões','O teste repete o caso que falhava e confere o resultado esperado. Só cobre os casos exercitados.','Como perceber se uma próxima versão voltar a errar uma soma já corrigida?','Que teste repetiria uma operação que antes dava o troco errado?'],
+['Serviço interrompido','Mitigação','Impacto reduzido','Restabelecer o serviço não comprova que a causa foi resolvida.','Voltar à versão anterior aliviou uma pane. Como classificar a ação imediata?','Uma equipe reduziu a fila temporariamente sem resolver a causa. Que tipo de ação foi essa?']],
+[['Nome do site','Resolução DNS','Endereço IP','O resolvedor procura os registros associados ao nome.','Se só conheço o nome do site, que processo permite achar seu IP?','Que processo associa o nome de um site a um endereço de rede?'],
+['Resposta anterior','Cache DNS','Reutilização temporária','Uma resposta anterior pode continuar válida até expirar.','O endereço mudou e um computador ainda usa a resposta antiga. O que pode explicar isso?','Por que posso reutilizar uma resposta DNS por algum tempo?']]]
+let t=0,i=0,done=false,stats={}
+const key='dany.aula.local.v1'
+function aviso(){el('local').textContent='Armazenamento indisponível. O progresso vale apenas nesta página.'}
+try{stats=JSON.parse(localStorage.getItem(key))||{}}catch{aviso()}
+function botao(txt,fn){let b=document.createElement('button');b.textContent=txt;b.onclick=fn;return b}
+function mostrar(j){
+ let [a,b,c,d]=temas[t][j]
+ el('mapa').replaceChildren()
+ for(let x of [a,'→ '+b+' →',c]){let n=document.createElement(x===a||x===c?'b':'span');n.textContent=x;el('mapa').append(n)}
+ el('nota').textContent=d
+ Array.from(el('links').children).forEach((n,k)=>n.setAttribute('aria-pressed',String(k===j)))
+}
+function perguntar(){
+ done=false
+ let lista=temas[t], item=lista[i],s=stats[item[1]]||[0,0]
+ el('progresso').textContent='QUESTÃO '+(i+1)+' / '+lista.length
+ el('questao').textContent=item[4+s[1]%2]
+ el('res').textContent=''
+ el('seguir').hidden=true
+ let choices=lista.map((v,j)=>botao(v[1],()=>{
+ if(done)return
+ done=true
+ s[0]+=Number(j===i);s[1]++;stats[item[1]]=s
+ try{localStorage.setItem(key,JSON.stringify(stats))}catch{aviso()}
+ mostrar(i);el('painel').open=true
+ el('res').textContent=(j===i?'Acertou! ':'A resposta é '+item[1]+'. ')+item[3]+' Acertos neste conceito: '+s.join(' de ')+'.'
+ choices.forEach(n=>n.disabled=true);el('seguir').hidden=false
+ }))
+ for(let k=choices.length-1;k>0;k--){let j=Math.floor(Math.random()*(k+1));[choices[k],choices[j]]=[choices[j],choices[k]]}
+ el('opcoes').replaceChildren(...choices)
+}
+function iniciar(){t=el('tema').selectedIndex;i=0;el('links').replaceChildren(...temas[t].map((v,j)=>botao(v[1],()=>mostrar(j))));mostrar(0);el('painel').open=false;perguntar()}
+el('tema').onchange=iniciar
+el('seguir').onclick=()=>{i=(i+1)%temas[t].length;el('painel').open=false;perguntar()}
+iniciar()
+</script></html>

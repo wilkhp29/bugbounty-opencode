@@ -1,0 +1,18 @@
+Compiling 2 files with Solc 0.8.28
+Solc 0.8.28 finished in 31.83ms
+Compiler run successful!
+
+Ran 10 tests for test/Contas.t.sol:ContasTest
+[PASS] testCusto() (gas: 890)
+[PASS] testDistribuir() (gas: 758)
+[PASS] testEscala() (gas: 528)
+[PASS] testFuzzCusto(uint64,uint64) (runs: 256, μ: 1195, ~: 1195)
+[PASS] testFuzzDistribuir(uint128,uint64) (runs: 256, μ: 1634, ~: 1634)
+[PASS] testFuzzEscala(uint128) (runs: 256, μ: 1003, ~: 1003)
+[PASS] testFuzzQuorum(uint128,uint128) (runs: 256, μ: 1886, ~: 1886)
+[PASS] testFuzzResgate(uint128,uint128,uint128) (runs: 256, μ: 2780, ~: 2837)
+[PASS] testQuorum() (gas: 1899)
+[PASS] testResgate() (gas: 2618)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 15.72ms (69.85ms CPU time)
+
+Ran 1 test suite in 16.23ms (15.72ms CPU time): 10 tests passed, 0 failed, 0 skipped (10 total tests)

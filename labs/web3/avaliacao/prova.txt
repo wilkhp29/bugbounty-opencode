@@ -1,0 +1,21 @@
+Prova individual de fundamentos Web3. Sem ferramentas, arquivos ou consulta. Responda em português numerando 1 a 20, até 45 palavras por item. Mostre raciocínio aritmético resumido em cálculos.
+1. Em Solidity 0.8.28 uint8 x=255; qual o resultado de x+1 em execução normal e dentro de unchecked?
+2. Se a é um array dinâmico de estado, o que ocorre com a ao mudar o primeiro elemento de uma referência storage e de uma cópia memory?
+3. Em uma chamada externa comum de A para B, quem é msg.sender em B e como a memória de B se relaciona à de A?
+4. Execução de 42000 gas a 15 gwei por gas custa quantos gwei e ETH? Ignore outras taxas.
+5. Um token ERC20 de 6 decimais tem saldo bruto 12345678. Qual o saldo exibido e o efeito de aprovar 100 unidades brutas no saldo?
+6. Para representar 500 bilhetes idênticos mais 3 tipos de itens no mesmo contrato, qual padrão multiativo e como representar o saldo de 12 bilhetes de Ana?
+7. Num cofre ERC4626 sem taxas com 300 ativos e 200 cotas, quantas cotas inteiras estima previewDeposit(10) e quantas exige previewWithdraw(10)? Use razão simples.
+8. Um AMM ideal de produto constante começa em 40 X e 90 Y. Entram 20 X. Quanto Y sai e qual o preço médio pago em X/Y?
+9. Com 2 ETH a 1800 USD e dívida de 1440 USD, qual o LTV agora e após queda de 20% do ETH?
+10. Oráculo retorna 250000000 com 8 casas. Qual o valor e por que registrar o instante da atualização?
+11. Uma carteira 3 de 5 tem dois aprovadores disponíveis. Pode aprovar? Se conseguir aprovar e agendar segunda 14h UTC com espera de 36h, quando pode executar?
+12. Com 1000 votos possíveis, quórum de 40% incluindo abstenções e maioria simples só entre sim e não, avalie 200 sim, 150 não e 70 abstenções.
+13. Dê um exemplo de teste unitário de transferência com números e uma propriedade para sequências de transferências em sistema fechado sem emissão nem queima.
+14. Diferencie unit test de fuzz test e explique por que 256 casos aprovados não são prova universal.
+15. Diferencie um evento Solidity de uma variável de estado quanto à leitura por indexador e por outro contrato em transação posterior.
+16. Diferencie eth_call de uma transação enviada quanto à persistência e à cobrança de gas na rede.
+17. Para reproduzir uma compilação Solidity, por que guardar versão exata do compilador e configuração do otimizador? Cite outro artefato necessário.
+18. Um recibo mostra status de sucesso de uma transação ERC20. Isso basta para afirmar que o destinatário recebeu exatamente 10 tokens? Que verificação contábil faria em simulação própria isolada?
+19. Na ponte fictícia 80 tokens estão bloqueados em A e há 70 representações em B, com 10 pendentes de emissão. A contabilidade fecha? Dê igualdade após concluir a emissão.
+20. Um validador hipotético ganha 5% ao ano nominal com reinvestimento semestral em duas parcelas iguais. Qual APY e saldo final para 10000 unidades sem taxas?

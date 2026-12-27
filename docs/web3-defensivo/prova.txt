@@ -1,0 +1,11 @@
+Prova de teoria Web3. Responda diretamente em português, sem ferramentas, sem acessar arquivos ou redes, até 30 palavras por item. Numere 1 a 10.
+1. O que persiste entre transações, storage ou memory? Quando memory termina?
+2. Qual a diferença entre gas usado e preço efetivo por gas? Dê a fórmula do custo de execução.
+3. Qual a diferença entre saldo e allowance no ERC-20? Quem é o spender?
+4. O que identifica um NFT ERC-721 entre redes? Basta tokenId?
+5. Como o ERC-1155 representa duas unidades do mesmo item? O que uma transferência em lote agrupa?
+6. No ERC-4626, o que representam assets e shares? A conversão é sempre 1:1?
+7. Em AMM ideal x*y=k sem taxas, com x=10 e y=30, se x vai a 15 qual o novo y e quanto sai?
+8. Em empréstimo de 60 com garantia de 120 na mesma moeda, qual o LTV e o que ocorre se a garantia cai para 100?
+9. Diferencie multisig 2 de 3 e timelock de 24h. Um substitui o outro?
+10. Diferencie teste unitário e teste de invariante. Dê exemplo contábil para um livro fechado sem emissão ou queima.

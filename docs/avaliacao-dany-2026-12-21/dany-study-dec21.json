@@ -1,0 +1,11 @@
+{
+  "comparison": null,
+  "corpus": "study-pt-v2",
+  "embedding_model": "bge-m3",
+  "embedding_ms": 5836,
+  "mrr": 0.96875,
+  "quality": null,
+  "recall_at_1": 0.9375,
+  "recall_at_5": 1.0,
+  "samples": 16
+}

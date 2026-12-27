@@ -1,0 +1,506 @@
+[
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-falha",
+    "pergunta": "Como manter parte do aplicativo útil quando um serviço auxiliar fica indisponível?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-fila",
+    "pergunta": "Como absorver picos de pedidos sem saturar os consumidores?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-circuito",
+    "pergunta": "Quando interromper temporariamente as chamadas para uma dependência com falhas?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-escala",
+    "pergunta": "Como atender mais usuários adicionando réplicas em vez de aumentar uma máquina?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-estado",
+    "pergunta": "Por que evitar dados de sessão na memória de uma única instância?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "arquitetura",
+    "esperado": "arc-acoplamento",
+    "pergunta": "Como permitir que módulos sejam atualizados independentemente sem quebrar consumidores?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-dns",
+    "pergunta": "Como um nome de domínio vira um endereço de rede?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-cache",
+    "pergunta": "Por que uma mudança de IP demora a aparecer para alguns clientes DNS?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-tls",
+    "pergunta": "Que propriedades de segurança o HTTPS oferece durante o transporte?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-http",
+    "pergunta": "Qual a diferença entre o pedido HTTP e a resposta do servidor?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-idem",
+    "pergunta": "O que significa dizer que uma operação HTTP é idempotente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "redes",
+    "esperado": "net-status",
+    "pergunta": "Como distinguir uma resposta 401 de uma 403?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "sql",
+    "pergunta": "Como separar os valores digitados do código de uma consulta SQL?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "logs",
+    "pergunta": "Quais dados privados devem ficar fora dos registros da aplicação?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "eng-input",
+    "pergunta": "Como uma reserva pode ter datas bem formatadas e ainda assim ser inválida?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "eng-deps",
+    "pergunta": "Como descobrir quais bibliotecas indiretas compõem a versão distribuída?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "eng-build",
+    "pergunta": "Como conferir a origem e a integridade do pacote publicado?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "engenharia",
+    "esperado": "eng-ssdf",
+    "pergunta": "Como incorporar requisitos de segurança ao ciclo de desenvolvimento?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "acesso",
+    "pergunta": "Autenticação e autorização são a mesma coisa?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "senhas",
+    "pergunta": "Como armazenar senhas com salt e hash apropriado?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "sessao",
+    "pergunta": "O que fazer com a sessão no servidor quando a pessoa sai?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "id-minimo",
+    "pergunta": "Como restringir cada conta às permissões estritamente necessárias?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "id-default",
+    "pergunta": "Sem uma regra explícita de autorização o acesso deve ser permitido?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "identidade",
+    "esperado": "id-reaut",
+    "pergunta": "Em que momento pedir confirmação de identidade novamente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-escopo",
+    "pergunta": "Quais componentes entram na modelagem de ameaças e quais ficam de fora?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-ativo",
+    "pergunta": "Como escolher quais ativos precisam de proteção?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-fluxo",
+    "pergunta": "O que representar em um diagrama de fluxo de dados?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-fronteira",
+    "pergunta": "O que muda quando a informação cruza um limite de confiança?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-risco",
+    "pergunta": "Como ordenar riscos por impacto e probabilidade?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "ameacas",
+    "esperado": "tm-revisao",
+    "pergunta": "Quando revisar o modelo de ameaças e verificar se os controles funcionam?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-linha",
+    "pergunta": "Como reconstruir a sequência temporal de um incidente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-hipotese",
+    "pergunta": "Como distinguir uma explicação plausível de uma causa comprovada?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-impacto",
+    "pergunta": "Como medir o impacto de uma indisponibilidade para os usuários?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-fatores",
+    "pergunta": "Qual a diferença entre o gatilho e os fatores contribuintes de um incidente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-acao",
+    "pergunta": "Como acompanhar as ações corretivas após um incidente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "edu",
+    "tema": "causa",
+    "esperado": "rc-cultura",
+    "pergunta": "Como conduzir uma retrospectiva sem culpar indivíduos?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "arquitetura",
+    "esperado": "arc-fila",
+    "pergunta": "Inscrições chegam mais rápido que o envio dos certificados. Como desacoplar o processamento?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "arquitetura",
+    "esperado": "arc-circuito",
+    "pergunta": "Um fornecedor fora do ar consome todas as conexões. Qual padrão permite reabrir aos poucos?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "redes",
+    "esperado": "net-cache",
+    "pergunta": "O site mudou de servidor e parte dos visitantes ainda recebe o endereço antigo. Por quê?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "redes",
+    "esperado": "net-idem",
+    "pergunta": "Se o cliente repetir um PUT depois de perder a resposta, o efeito pretendido muda?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "engenharia",
+    "esperado": "eng-input",
+    "pergunta": "O formulário aceita o fim da hospedagem antes do início, embora o calendário esteja correto. Qual regra faltou?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "engenharia",
+    "esperado": "eng-deps",
+    "pergunta": "Qual documento lista os componentes transitivos de uma entrega do software?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "identidade",
+    "esperado": "id-minimo",
+    "pergunta": "Uma funcionária mudou de setor e manteve os direitos do cargo anterior. Que princípio foi esquecido?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "identidade",
+    "esperado": "sessao",
+    "pergunta": "Ao sair do aplicativo, basta apagar os dados no navegador?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "ameacas",
+    "esperado": "tm-fronteira",
+    "pergunta": "O dado sai da autoridade de uma empresa e passa à de uma parceira. Onde reavaliar a confiança?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "ameacas",
+    "esperado": "tm-fluxo",
+    "pergunta": "Que desenho mostra por onde passam as informações e onde são guardadas?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "causa",
+    "esperado": "rc-acao",
+    "pergunta": "Como impedir que melhorias decididas na retrospectiva fiquem sem acompanhamento?",
+    "posicao": 1
+  },
+  {
+    "grupo": "scenarios",
+    "tema": "causa",
+    "esperado": "rc-hipotese",
+    "pergunta": "Dois eventos ocorreram juntos. Como saber se um causou o outro?",
+    "posicao": 2
+  },
+  {
+    "grupo": "final",
+    "tema": "arquitetura",
+    "esperado": "arc-estado",
+    "pergunta": "Se um nó reiniciar, como evitar que a pessoa perca a sessão mantida pela aplicação?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "arquitetura",
+    "esperado": "arc-entrega",
+    "pergunta": "Uma tarefa de pagamento foi entregue duas vezes. Como impedir a cobrança em dobro?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "redes",
+    "esperado": "net-tipo",
+    "pergunta": "Recebi uma página HTML em vez do JSON esperado apesar do código 200. O que devo conferir?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "redes",
+    "esperado": "net-safe",
+    "pergunta": "Quero obter apenas cabeçalhos sem receber o corpo de uma página. Que método tem essa semântica?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "engenharia",
+    "esperado": "eng-regressao",
+    "pergunta": "Como evitar que um defeito já corrigido volte em uma nova versão?",
+    "posicao": 0
+  },
+  {
+    "grupo": "final",
+    "tema": "engenharia",
+    "esperado": "eng-log",
+    "pergunta": "Como relacionar os eventos de uma mesma requisição sem copiar o nome do cliente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "identidade",
+    "esperado": "id-mfa",
+    "pergunta": "Duas senhas diferentes contam como dois fatores independentes?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "identidade",
+    "esperado": "id-tempo",
+    "pergunta": "Um usuário ativo o dia inteiro deveria manter a sessão para sempre?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "ameacas",
+    "esperado": "tm-resposta",
+    "pergunta": "Quem deve aprovar uma decisão de aceitar um risco que ainda existe?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "ameacas",
+    "esperado": "tm-objetivo",
+    "pergunta": "Quais são as quatro perguntas centrais de uma discussão sobre ameaças?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "causa",
+    "esperado": "rc-deteccao",
+    "pergunta": "Por que a equipe percebeu a interrupção bem depois do primeiro sintoma?",
+    "posicao": 1
+  },
+  {
+    "grupo": "final",
+    "tema": "causa",
+    "esperado": "rc-mitigacao",
+    "pergunta": "O serviço voltou após desfazer a última atualização. Isso demonstra que a causa foi corrigida definitivamente?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "arquitetura",
+    "esperado": "arc-fila",
+    "pergunta": "A gráfica recebe mil diplomas de manhã e só imprime dez por minuto. Onde deixar os demais pedidos até chegar a vez deles?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "arquitetura",
+    "esperado": "arc-escala",
+    "pergunta": "O servidor já é o maior do catálogo. Como crescer distribuindo o trabalho por várias máquinas?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "redes",
+    "esperado": "net-cache",
+    "pergunta": "Troquei o endereço do meu blog ontem. No celular abre a versão nova e na faculdade ainda vai para a antiga. O que pode explicar isso no DNS?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "redes",
+    "esperado": "net-dns",
+    "pergunta": "Se eu só sei o nome do site, quem me diz em qual IP bater?",
+    "posicao": 2
+  },
+  {
+    "grupo": "novas",
+    "tema": "engenharia",
+    "esperado": "eng-input",
+    "pergunta": "O formulário aceitou a devolução do carro um dia antes da retirada. Que verificação faltou?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "engenharia",
+    "esperado": "logs",
+    "pergunta": "Posso deixar o telefone completo do cliente no histórico de depuração?",
+    "posicao": 0
+  },
+  {
+    "grupo": "novas",
+    "tema": "identidade",
+    "esperado": "acesso",
+    "pergunta": "Se a portaria já conferiu meu documento, por que ainda pergunta em qual sala posso entrar?",
+    "posicao": 3
+  },
+  {
+    "grupo": "novas",
+    "tema": "identidade",
+    "esperado": "id-minimo",
+    "pergunta": "Um estagiário só precisa ler relatórios. Como decidir quais poderes dar ao perfil dele?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "ameacas",
+    "esperado": "tm-ativo",
+    "pergunta": "Em uma escola digital, como decidir o que seria mais grave perder ou ver exposto?",
+    "posicao": 0
+  },
+  {
+    "grupo": "novas",
+    "tema": "ameacas",
+    "esperado": "tm-revisao",
+    "pergunta": "O desenho do sistema mudou. Quando repensar os riscos que a equipe já tinha listado?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "causa",
+    "esperado": "rc-cultura",
+    "pergunta": "Como fazer o time falar livremente sobre uma pane sem virar caça aos culpados?",
+    "posicao": 1
+  },
+  {
+    "grupo": "novas",
+    "tema": "causa",
+    "esperado": "rc-impacto",
+    "pergunta": "Ficamos fora do ar meia hora. Como saber quantas pessoas foram prejudicadas e quanto deixaram de fazer?",
+    "posicao": 1
+  }
+]

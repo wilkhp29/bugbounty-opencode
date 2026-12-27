@@ -1,0 +1,98 @@
+[
+  {
+    "pergunta": "Como se chama a passagem de água líquida para gás?",
+    "esperado": "A água líquida passa a vapor por evaporação.",
+    "primeiro": "A água líquida passa a vapor por evaporação.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual processo forma gotas a partir do vapor?",
+    "esperado": "A condensação transforma vapor em água líquida.",
+    "primeiro": "A condensação transforma vapor em água líquida.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual é o nome da mudança de sólido para líquido?",
+    "esperado": "A fusão transforma gelo em água líquida.",
+    "primeiro": "Na solidificação, água líquida vira gelo.",
+    "posicao": 2
+  },
+  {
+    "pergunta": "Qual mudança de estado ocorre ao congelar água?",
+    "esperado": "Na solidificação, água líquida vira gelo.",
+    "primeiro": "Na solidificação, água líquida vira gelo.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual planeta tem o apelido de vermelho?",
+    "esperado": "Marte é conhecido como planeta vermelho.",
+    "primeiro": "Marte é conhecido como planeta vermelho.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual planeta do nosso sistema é o maior?",
+    "esperado": "Júpiter é o maior planeta do Sistema Solar.",
+    "primeiro": "Júpiter é o maior planeta do Sistema Solar.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Como se chama o satélite natural terrestre?",
+    "esperado": "A Lua é o satélite natural da Terra.",
+    "primeiro": "A Lua é o satélite natural da Terra.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual estrela fica no centro do nosso sistema planetário?",
+    "esperado": "O Sol é a estrela central do Sistema Solar.",
+    "primeiro": "O Sol é a estrela central do Sistema Solar.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual polígono tem exatamente três lados?",
+    "esperado": "Um triângulo tem três lados.",
+    "primeiro": "Um triângulo tem três lados.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Como se chama o polígono de seis lados?",
+    "esperado": "Um hexágono possui seis lados.",
+    "primeiro": "Um hexágono possui seis lados.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Que polígono possui cinco lados?",
+    "esperado": "Um pentágono tem cinco lados.",
+    "primeiro": "Um pentágono tem cinco lados.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual é o polígono com oito lados?",
+    "esperado": "Um octógono possui oito lados.",
+    "primeiro": "Um octógono possui oito lados.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual instrumento mede temperatura?",
+    "esperado": "O termômetro mede a temperatura.",
+    "primeiro": "O termômetro mede a temperatura.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Qual aparelho mede a pressão do ar?",
+    "esperado": "O barômetro mede a pressão atmosférica.",
+    "primeiro": "O barômetro mede a pressão atmosférica.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Que instrumento registra o volume de chuva?",
+    "esperado": "O pluviômetro registra a quantidade de chuva.",
+    "primeiro": "O pluviômetro registra a quantidade de chuva.",
+    "posicao": 1
+  },
+  {
+    "pergunta": "Que aparelho mede a rapidez do vento?",
+    "esperado": "O anemômetro mede a velocidade do vento.",
+    "primeiro": "O anemômetro mede a velocidade do vento.",
+    "posicao": 1
+  }
+]

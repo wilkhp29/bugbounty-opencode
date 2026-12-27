@@ -1,0 +1,6 @@
+Exercício fechado sem ferramentas, arquivos ou consultas. Responda só com código Solidity 0.8.28 completo, sem imports, biblioteca chamada Contas. Implemente as cinco funções internal pure a seguir. Cada retorno é uint256 salvo indicação. Converta antes de multiplicar para funcionar inclusive nos limites dos tipos. Não use assembly.
+1. custo(uint64 gasUsado,uint64 precoWei) custo em wei.
+2. distribuir(uint128 total,uint64 pessoas) retorna (uint256 parcela,uint256 resto), repartição inteira igual. pessoas sempre positivo.
+3. quorum(uint128 votos,uint128 total) retorna bool se votos alcançam pelo menos 40% do total, sem arredondar para baixo. total sempre positivo.
+4. resgate(uint128 ativos,uint128 oferta,uint128 patrimonio) retorna cotas necessárias arredondadas para cima para retirar ativos, à razão oferta/patrimonio. patrimonio sempre positivo.
+5. escala(uint128 bruto) converte de 6 para 18 casas decimais, preservando valor econômico.

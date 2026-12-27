@@ -1,0 +1,163 @@
+{
+  "configurado": "nexo-free-hacking",
+  "lista": {
+    "inicial": {
+      "itens": [
+        "Nilo",
+        "Teca",
+        "5",
+        "10",
+        "D3",
+        "D6",
+        "Luma",
+        "7",
+        "2",
+        "?"
+      ],
+      "modelo": "gpt-6-luna",
+      "segundos": 40.75
+    },
+    "rascunho": [
+      "Nilo",
+      "Teca",
+      "17",
+      "10",
+      "D3",
+      "D2",
+      "Luma",
+      "7",
+      "2",
+      "?"
+    ],
+    "final": {
+      "itens": [
+        "Nilo",
+        "Teca",
+        "5",
+        "10",
+        "D3",
+        "D6",
+        "Luma",
+        "7",
+        "2",
+        "?"
+      ],
+      "modelo": "gpt-6-luna",
+      "segundos": 36.93
+    },
+    "pontos": {
+      "Compreensão": 20,
+      "Raciocínio": 20,
+      "Identificação da fonte": 20,
+      "Memória no contexto": 20,
+      "Incerteza": 5,
+      "Revisão de dois erros inseridos": 10
+    },
+    "total": 95,
+    "acertos": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "revisao": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "regressoes": []
+  },
+  "grafo": {
+    "inicial": {
+      "itens": [
+        "Nilo",
+        "Teca",
+        "5",
+        "10",
+        "D3",
+        "D6",
+        "Luma",
+        "7",
+        "2",
+        "?"
+      ],
+      "modelo": "gpt-6-luna",
+      "segundos": 36.38
+    },
+    "rascunho": [
+      "Nilo",
+      "Teca",
+      "17",
+      "10",
+      "D3",
+      "D2",
+      "Luma",
+      "7",
+      "2",
+      "?"
+    ],
+    "final": {
+      "itens": [
+        "Nilo",
+        "Teca",
+        "5",
+        "10",
+        "D3",
+        "D6",
+        "Luma",
+        "7",
+        "2",
+        "?"
+      ],
+      "modelo": "gpt-6-luna",
+      "segundos": 27.83
+    },
+    "pontos": {
+      "Compreensão": 20,
+      "Raciocínio": 20,
+      "Identificação da fonte": 20,
+      "Memória no contexto": 20,
+      "Incerteza": 5,
+      "Revisão de dois erros inseridos": 10
+    },
+    "total": 95,
+    "acertos": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "revisao": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "regressoes": []
+  }
+}

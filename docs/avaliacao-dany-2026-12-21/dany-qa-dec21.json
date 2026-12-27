@@ -1,0 +1,31 @@
+{
+  "comparison": {
+    "attribution": "reported",
+    "delta_same_setup": null,
+    "score_out_of_20": 20
+  },
+  "corpus": "study-pt-v2",
+  "embedding_model": "bge-m3",
+  "embedding_ms": 3179,
+  "mrr": 0.96875,
+  "quality": {
+    "configured_and_served_models": [
+      [
+        "nexo-free-hacking",
+        "gpt-6-luna"
+      ]
+    ],
+    "correct_abstentions": 4,
+    "correct_with_source_rate": 1.0,
+    "exact_rate": 1.0,
+    "latency_p95_ms": 48496,
+    "request_errors": 0,
+    "schema_rate": 1.0,
+    "unknown_errors": 0,
+    "unknown_invalid": 0,
+    "unknown_questions": 4
+  },
+  "recall_at_1": 0.9375,
+  "recall_at_5": 1.0,
+  "samples": 16
+}

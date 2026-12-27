@@ -1,0 +1,8 @@
+{
+"arquitetura":{"arc-fila":"A gráfica recebe mil diplomas de manhã e só imprime dez por minuto. Onde deixar os demais pedidos até chegar a vez deles?","arc-escala":"O servidor já é o maior do catálogo. Como crescer distribuindo o trabalho por várias máquinas?"},
+"redes":{"net-cache":"Troquei o endereço do meu blog ontem. No celular abre a versão nova e na faculdade ainda vai para a antiga. O que pode explicar isso no DNS?","net-dns":"Se eu só sei o nome do site, quem me diz em qual IP bater?"},
+"engenharia":{"eng-input":"O formulário aceitou a devolução do carro um dia antes da retirada. Que verificação faltou?","logs":"Posso deixar o telefone completo do cliente no histórico de depuração?"},
+"identidade":{"acesso":"Se a portaria já conferiu meu documento, por que ainda pergunta em qual sala posso entrar?","id-minimo":"Um estagiário só precisa ler relatórios. Como decidir quais poderes dar ao perfil dele?"},
+"ameacas":{"tm-ativo":"Em uma escola digital, como decidir o que seria mais grave perder ou ver exposto?","tm-revisao":"O desenho do sistema mudou. Quando repensar os riscos que a equipe já tinha listado?"},
+"causa":{"rc-cultura":"Como fazer o time falar livremente sobre uma pane sem virar caça aos culpados?","rc-impacto":"Ficamos fora do ar meia hora. Como saber quantas pessoas foram prejudicadas e quanto deixaram de fazer?"}
+}
