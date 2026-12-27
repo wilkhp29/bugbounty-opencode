@@ -283,6 +283,28 @@ privada no diretório de destino e só publica a cópia após conferi-la.
 O arquivo recebe permissão 0600 e o destino deve ser novo. O sistema de
 arquivos precisa aceitar links físicos. O conteúdo permanece sem criptografia.
 
+## Registro de limpeza de temporários
+
+Execute `python3 scripts/cleanup_audit.py iniciar` e guarde o ID aleatório.
+Use `python3 scripts/cleanup_audit.py listar` para consultar o último estado
+de cada registro. Após a limpeza, escolha uma das operações abaixo.
+
+- `python3 scripts/cleanup_audit.py falha ID` mantém uma pendência aberta.
+- `python3 scripts/cleanup_audit.py declarar ID` registra uma remoção informada.
+- `python3 scripts/cleanup_audit.py verificar ID` pede o caminho em terminal
+  sem eco e só registra ausência se a entrada não existir e a pasta existir.
+
+Consulte os registros abertos com `python3 scripts/cleanup_audit.py pendencias`
+e as transições com `python3 scripts/cleanup_audit.py historico ID`.
+Uma verificação de caminho sem sucesso registra falha e retorna código 1.
+É possível tentar novamente com o mesmo ID. A declaração e a verificação
+de ausência encerram o registro com estados distintos.
+
+O utilitário é independente e não apaga arquivos. O banco local em
+`~/.local/share/dany/cleanup/events.sqlite3` guarda sequência, ID, estado
+e horário UTC. A verificação vale para o caminho informado naquele momento.
+Como o caminho não é armazenado, o operador responde pela associação ao ID.
+
 ## Catálogo local de remediação
 
 O prefixo reservado `boletim/` identifica uma ficha por CVE no caderno.
