@@ -1,0 +1,141 @@
+{
+  "solicitado": "nexo-free-hacking",
+  "rodadas": [
+    {
+      "modelo": "gpt-6-luna",
+      "falha": null,
+      "segundos": 78.14,
+      "criterio_anterior": [
+        9,
+        27
+      ],
+      "normalizado": [
+        9,
+        27
+      ]
+    },
+    {
+      "modelo": "gpt-6-luna",
+      "falha": null,
+      "segundos": 36.7,
+      "criterio_anterior": [
+        6,
+        27
+      ],
+      "normalizado": [
+        6,
+        27
+      ]
+    },
+    {
+      "modelo": "gpt-6-luna",
+      "falha": null,
+      "segundos": 47.14,
+      "criterio_anterior": [
+        9,
+        30
+      ],
+      "normalizado": [
+        9,
+        30
+      ]
+    }
+  ],
+  "maioria": [
+    9,
+    29
+  ],
+  "unanimidade": 31,
+  "divergencias": [
+    {
+      "item": 1,
+      "pergunta": "Uma oficina abre às 8h. Pintura dura 40min. Secagem começa após pintura e dura 25min. A moldura feita em paralelo desde 8h leva 80min. Montagem exige moldura e secagem e dura 15min. Término mais cedo HH:MM?",
+      "esperado": "09:35",
+      "respostas": [
+        "09:35",
+        "09:40",
+        "09:35"
+      ]
+    },
+    {
+      "item": 2,
+      "pergunta": "Para 3 caixas preciso de 2 rolos. Cada lote de 4 rolos exige 3 fichas. Só compro lotes inteiros. Quantas fichas para 21 caixas?",
+      "esperado": "12",
+      "respostas": [
+        "12",
+        "36",
+        "12"
+      ]
+    },
+    {
+      "item": 9,
+      "pergunta": "Somente uma de três causas independentes A B C ocorreu. A acende luz e toca sino. B só acende luz. C só toca sino. Luz acesa, sino sem leitura. Liste todas as causas possíveis em ordem alfabética sem espaço.",
+      "esperado": "AB",
+      "respostas": [
+        "AB",
+        "AC",
+        "AB"
+      ]
+    },
+    {
+      "item": 10,
+      "pergunta": "Quatro mesas estão em fila. L está imediatamente à esquerda de M. N está na ponta direita. O não está na ponta esquerda. Dê a ordem da esquerda à direita sem espaços.",
+      "esperado": "LMON",
+      "respostas": [
+        "incerto",
+        "LMNO",
+        "LMON,OLMN"
+      ]
+    },
+    {
+      "item": 12,
+      "pergunta": "Duas tarefas começam às 11:50 e levam 28 e 42 minutos em paralelo. Após ambas, revisão de 19 min. Fim HH:MM?",
+      "esperado": "12:51",
+      "respostas": [
+        "12:41",
+        "12:51",
+        "12:51"
+      ]
+    },
+    {
+      "item": 26,
+      "pergunta": "Um único filme dura 1h45 e 115 minutos. Consistente? sim ou nao",
+      "esperado": "nao",
+      "respostas": [
+        "sim",
+        "sim",
+        "nao"
+      ]
+    },
+    {
+      "item": 32,
+      "pergunta": "Fila PQRS. Q vem logo depois de S. P é primeiro e R é segundo. Ordem sem espaços?",
+      "esperado": "PRSQ",
+      "respostas": [
+        "PRQS",
+        "PRSQ",
+        "PRSQ"
+      ]
+    },
+    {
+      "item": 37,
+      "pergunta": "Apenas uma lâmpada entre A B C está ligada. B está apagada. Sensor de C indisponível. Liste as possíveis ligadas em ordem alfabética sem espaços.",
+      "esperado": "AC",
+      "respostas": [
+        "AC",
+        "A",
+        "AC"
+      ]
+    },
+    {
+      "item": 38,
+      "pergunta": "Fila ABCDE. E último, B primeiro, C logo após A e D segundo. Ordem sem espaços?",
+      "esperado": "BDACE",
+      "respostas": [
+        "BDACE",
+        "BDCAE",
+        "BDACE"
+      ]
+    }
+  ]
+}

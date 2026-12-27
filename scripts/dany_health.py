@@ -38,13 +38,28 @@ def usage(context):
     return {"percent": round(100 * latest / budget, 2), "level": level}
 
 
-def profile(conn, budget=32000):
+def profile(conn, budget=32000, context_only=False):
     row = conn.execute("""SELECT id FROM session_v2
         WHERE lower(agent)='dany' AND parent_id IS NULL AND time_archived IS NULL
         ORDER BY time_updated DESC LIMIT 1""").fetchone()
     if not row:
         return {"available": False}
     sid = row[0]
+    context = context_summary(conn, sid, budget)
+    context.update(usage(context))
+    if context["latest"] is not None:
+        balance = budget - context["latest"]
+        context.update(remaining_tokens=max(0, balance), excess_tokens=max(0, -balance))
+    if context_only:
+        return dict(available=True, context=context)
+    try:
+        return dict(available=True, context=context, privacy_available=True,
+                    **message_stats(conn, sid))
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        return dict(available=True, context=context, privacy_available=False)
+
+
+def message_stats(conn, sid):
     counts = Counter()
     sensitive_user = 0
     sensitive_assistant = 0
@@ -62,24 +77,21 @@ def profile(conn, budget=32000):
         if item["role"] == "user":
             if item["seq"] == current:
                 continue
-            if current is not None:
+            if current is not None or group:
                 report = classify(group)
                 counts[report["status"]] += 1
                 sensitive_assistant += report["sensitive_messages"]
             current = item["seq"]
             group = []
             sensitive_user += int(bool(SENSITIVE.search(normalized(item["body"] or ""))))
-        elif current is not None:
+        elif current is not None or item["role"] == "assistant":
             group.append(item)
-    if current is not None:
+    if current is not None or group:
         report = classify(group)
         counts[report["status"]] += 1
         sensitive_assistant += report["sensitive_messages"]
-    context = context_summary(conn, sid, budget)
-    context.update(usage(context))
-    return dict(available=True, turns=counts, user_privacy_flags=sensitive_user,
-                assistant_privacy_flags=sensitive_assistant,
-                context=context)
+    return dict(turns=counts, user_privacy_flags=sensitive_user,
+                assistant_privacy_flags=sensitive_assistant)
 
 
 def read(path, handler):
@@ -93,25 +105,45 @@ def read(path, handler):
         return {"available": False}
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--budget", type=int, default=32000, help="Local token budget")
+    parser.add_argument("--context-only", action="store_true",
+                        help="Read only session metadata and token counts, skip message text and router")
     args = parser.parse_args()
     if args.budget <= 0:
         parser.error("--budget must be positive")
-    oc = read(db, lambda conn: profile(conn, args.budget))
-    gateway = read(Path.home()/".9router/db/data.sqlite", router)
+    oc = read(db, lambda conn: profile(conn, args.budget, args.context_only))
+    gateway = ({"skipped": True} if args.context_only else
+               read(Path.home()/".9router/db/data.sqlite", router))
     alerts = []
-    if oc["available"]:
-        if oc["turns"].get("transcript_in_text"):
+    if not oc["available"]:
+        alerts.append("session_unavailable")
+    if oc.get("privacy_available") is False:
+        alerts.append("privacy_unavailable")
+    if oc.get("privacy_available"):
+        if oc["turns"].get("transcript_in_text") or oc["turns"].get("mixed"):
             alerts.append("transcript_in_text")
         if oc["user_privacy_flags"] or oc["assistant_privacy_flags"]:
             alerts.append("possible_private_data")
+    if oc["available"]:
         if oc["context"]["level"] == "warning":
             alerts.append("context_near_budget")
         elif oc["context"]["level"] == "limit":
             alerts.append("context_budget")
-    if gateway.get("samples", 0) > gateway.get("statuses", {}).get("ok", 0):
+        if oc["context"]["level"] == "unknown":
+            alerts.append("context_unknown")
+        if oc["context"]["over_budget"] and oc["context"]["level"] != "limit":
+            alerts.append("context_budget_history")
+    if not args.context_only and not gateway.get("samples"):
+        alerts.append("router_unavailable")
+    elif gateway.get("samples", 0) > gateway.get("statuses", {}).get("ok", 0):
         alerts.append("router_non_ok")
     print(json.dumps(dict(opencode=oc, router=gateway, alerts=alerts), indent=2))
-    sys.exit(2 if not oc["available"] or not gateway.get("samples") else int(bool(alerts)))
+    unavailable = {"session_unavailable", "privacy_unavailable", "context_unknown",
+                   "router_unavailable"}
+    return 2 if unavailable.intersection(alerts) else int(bool(alerts))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

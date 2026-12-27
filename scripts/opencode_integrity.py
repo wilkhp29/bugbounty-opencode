@@ -87,16 +87,21 @@ def context_summary(conn, session, budget):
     # One sample per model call. Cache reads count toward context, not new text.
     stats = dict(samples=0, missing=0, latest=None, peak=None, budget=budget, over_budget=0)
     for row in conn.execute("""
-        SELECT json_extract(data,'$.tokens.input'),
-               json_extract(data,'$.tokens.cache.read'),
-               json_extract(data,'$.tokens.cache.write')
+        SELECT CASE WHEN json_valid(data) THEN
+            CASE WHEN json_type(data,'$.tokens.input')='integer'
+                  AND json_type(data,'$.tokens.cache.read')='integer'
+                  AND json_type(data,'$.tokens.cache.write')='integer'
+                 THEN json_extract(data,'$.tokens.input','$.tokens.cache.read',
+                                   '$.tokens.cache.write') END
+            END
         FROM session_message WHERE session_id=? AND type='assistant' ORDER BY seq
     """, (session,)):
-        if any(type(x) is not int or x < 0 for x in row):
+        counts = json.loads(row[0]) if row[0] else None
+        if not counts or any(type(x) is not int or x < 0 or x > 2**63 - 1 for x in counts):
             stats["missing"] += 1
             stats["latest"] = None
             continue
-        total = sum(row)
+        total = sum(counts)
         stats["samples"] += 1
         stats["latest"] = total
         stats["peak"] = max(stats["peak"] or 0, total)

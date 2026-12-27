@@ -15,10 +15,10 @@ The current vertical slice provides:
 - `dany plan-hypotheses`: generates evidence-linked security hypotheses with the configured OpenAI-compatible model.
 - `dany hypothesize`, `hypotheses`, `next-hypothesis`, `resolve-hypothesis`: keeps evidence-linked alternatives and schedules the highest-priority runnable hypothesis.
 - `dany validate-get <campaign> <hypothesis-id> <path>`: sends one unauthenticated, same-origin GET only to a route present in that hypothesis's evidence. It does not follow redirects, send cookies, or persist response bodies. Stack traces and credential-like JSON fields are candidate signals only; a single GET cannot confirm a finding. The CLI records them as unresolved until a class-specific control and independent reproduction exist.
-- `dany findings`: lists persisted findings. The current slice has no independent verifier that can create them; `validate-get` records candidates/unresolved results only.
+- `dany findings` lists persisted records. A stored status alone does not establish independent reproduction.
 - OS file locking per campaign, SQLite WAL, idempotency key storage, typed action state transitions, and typed visual event labels.
 
-This remains an early runtime, not a general vulnerability scanner. XSS, SQL injection, IDOR/BOLA, authenticated flows, CVE checks, impact chaining, reproducible PoCs, reporting, browser/MCP adapters, TUI, and proof-gated Turso RAG integration still need dedicated implementations.
+The Rust CLI also declares commands for authentication, verification and impact chains. This overview is partial. The design draft describes intended controls. Neither CLI declarations nor a completed simulation establish end-to-end enforcement.
 
 ## Build and run locally
 
@@ -270,7 +270,178 @@ O backup verifica o banco e exige um arquivo novo. A verificação SHA-256
 detecta alterações acidentais no texto, título ou número da versão, mas
 não autentica o autor nem detecta a exclusão de linhas completas.
 
+### Integridade e recuperação do caderno
+
+Para conferir uma cópia sem abrir o caderno ativo, execute
+`python3 scripts/study_notes.py verificar-backup copia.sqlite3`.
+O verificador confere a versão do banco, a integridade do SQLite, os hashes
+e a sequência das revisões a partir de 1. Não detecta a remoção das últimas
+revisões sem uma referência externa. A verificação não altera o caderno.
+
+O backup exige um banco existente. A gravação usa uma pasta temporária
+privada no diretório de destino e só publica a cópia após conferi-la.
+O arquivo recebe permissão 0600 e o destino deve ser novo. O sistema de
+arquivos precisa aceitar links físicos. O conteúdo permanece sem criptografia.
+
+## Catálogo local de remediação
+
+O prefixo reservado `boletim/` identifica uma ficha por CVE no caderno.
+O [exemplo do curl](docs/remediacao/curl.json) registra o
+[boletim oficial](https://curl.se/docs/CVE-2023-38545.html) e o patch.
+
+```bash
+python3 scripts/study_notes.py salvar boletim/CVE-2023-38545 --base 0 < docs/remediacao/curl.json
+python3 scripts/study_notes.py catalogo --cwe CWE-122
+python3 scripts/study_notes.py historico boletim/CVE-2023-38545
+```
+
+Para outra ficha, copie o exemplo e substitua os campos com os dados do
+fornecedor. Use a data de consulta em AAAA-MM-DD e patch nulo quando não
+houver link direto. Comece com parecer pendente e revisão nula. Após análise
+humana, registre `aprovada` ou `rejeitada` e uma referência como `REV-01`.
+Salve novamente usando a versão atual em `--base`. Ao alterar uma recomendação,
+retorne o parecer a pendente até a nova revisão.
+
+O painel inclui a última versão de cada ficha. O percentual de aprovação
+exclui pendentes e fica nulo sem revisões. Os links não são acessados nem
+autenticados pelo programa. O parecer é declarado pela pessoa responsável.
+O comando de busca semântica do caderno inclui essas notas quando executado.
+
+## Acompanhamento local de correções
+
+Use `python3 scripts/study_notes.py modelo-indicador` para consultar um
+exemplo fictício. Preencha os campos com dados da revisão humana. Use códigos
+como DOC-01 para referências, datas AAAA-MM-DD e `null` para campos ausentes.
+Mantenha textos livres fora dos títulos com prefixo reservado `correcao/`.
+
+```bash
+python3 scripts/study_notes.py salvar correcao/001 --base 0 < registro.json
+python3 scripts/study_notes.py indicadores
+```
+
+Atualize o mesmo título com a revisão atual em `--base`. O painel confere
+o checksum e o formato da última versão de cada registro. Uma entrada inválida
+interrompe a consolidação. As decisões aceitas são `aceito`, `falso_positivo`,
+`duplicado`, `inconclusivo` e `pendente`. Os percentuais usam todos os
+registros, inclusive pendentes. A média em dias corridos considera apenas
+correções realizadas. A taxa de verificação usa apenas registros corrigidos.
+Sem denominador, o resultado é `null`. As referências são declaradas pela
+pessoa responsável. O painel não consulta os documentos nem confirma seu teor.
+
+## Revisão de estudos
+
+O autor resolve a questão e identifica as premissas. O revisor recebe
+as mesmas fontes em uma chamada separada e procura lacunas, conflitos e
+erros de cálculo sem ver a resposta do autor. O programa prepara as duas
+entradas antes das chamadas e confere cada saída com o gabarito local.
+
+O campo `parecer` distingue `aprovado`, `divergencia`, `consenso_incorreto`
+e `incompleto`. A lista `pendencias` reúne questões concluídas sem aprovação.
+Se a rodada pausar, consulte também `retomar_item`. O painel identifica
+o papel de cada modelo. Rodadas anteriores à separação dos papéis continuam
+visíveis com papel nulo. Inicie uma nova rodada para usar as novas instruções.
+
+Use `python3 scripts/study_notes.py comparar Banco --version 1` para ver
+as diferenças entre a primeira versão e a atual sem salvar outra revisão.
+O comando imprime trechos das notas no terminal. O formulário `modelo`
+inclui causa, grau de certeza, fontes por afirmação e limitações.
+
+Com dois modelos de texto instalados no Ollama local, execute
+`python3 scripts/study_review.py MODELO_A MODELO_B` substituindo os nomes.
+Cada modelo recebe as mesmas oito perguntas escolares sintéticas em chamadas
+separadas, sem acesso à resposta do outro. Nomes diferentes podem apontar
+para os mesmos pesos. O caderno não é enviado. Cada pergunta com instruções
+e fontes tem limite de 1.024 bytes. O contexto solicitado é de 2.048 tokens.
+
+O acerto conjunto exige resposta, tipo e fontes corretos nos dois modelos.
+O Brier mede o erro quadrático da confiança nas respostas válidas, de 0
+(melhor) a 1. Consulte também a contagem de chamadas válidas entre as 16.
+O p95 inclui falhas. O custo monetário fica nulo por falta de medição.
+Saída 0 indica todos os acertos, 1 indica divergência do gabarito e 2 indica
+chamada ou formato inválido. O conjunto é fixo e pequeno. Os testes com
+respostas simuladas verificam a pontuação e não medem desempenho de modelos.
+
+### Histórico e retomada de estudos
+
+Adicione `--rodada aula_01` ao comando de revisão para salvar indicadores
+em `~/.local/share/dany/school-review.sqlite3`. Repita o comando para
+retomar a partir da próxima questão. Uma interrupção no meio de uma questão
+pode repetir as duas chamadas. Com `--rodada`, erros de conexão, timeout ou
+HTTP fora de 200 pausam a execução com saída 2. O campo `retomar_item`
+indica a questão pendente. Repita o comando depois de resolver a falha.
+A contagem global de chamadas válidas, a latência, o Brier e o custo estimado
+incluem a tentativa parcial no relatório da pausa. O histórico e os totais por
+modelo usam apenas questões concluídas. Tentativas interrompidas não entram
+no custo de uma retomada posterior. Falhas de formato ficam registradas.
+Use outro nome para uma medição nova. A retomada compara nomes de modelos,
+perguntas, instruções e gabarito. Ela não detecta trocas de pesos sob o mesmo nome.
+O checksum detecta alterações acidentais e não autentica os dados.
+
+- `python3 scripts/study_review.py --painel` mostra progresso e métricas por modelo.
+- `--custo-hora 2.50` estima o custo das chamadas pelo tempo acumulado em horas
+  multiplicado pela tarifa informada. A moeda é a da tarifa. Não há acesso à fatura.
+- `python3 scripts/study_review.py --excluir-antes-de-dias 30` exclui rodadas
+  sem atualização há mais de 30 dias, inclusive incompletas. Não há limpeza automática.
+
+O histórico guarda nomes de modelos e rodadas, tempos e indicadores sem textos
+de respostas. Sem `--rodada`, a avaliação continua sem persistência.
+
+### Avaliação de transporte e retomada
+
+Execute `python3 -m unittest discover -s scripts -p test_study_transport.py`.
+Os seis casos simulados cobrem JSON válido, chaves duplicadas, geração
+incompleta, resposta acima de 64 KiB, NaN e retomada após timeout.
+A primeira execução passou em 1/6, a segunda em 5/6 e a final em 6/6.
+Essa taxa mede apenas esses casos, sem avaliar a qualidade dos modelos.
+
+### Busca opcional no caderno
+
+Execute `python3 scripts/study_notes.py buscar-local` e envie a pergunta
+pela entrada padrão. Somente este comando de busca envia a pergunta e o texto
+integral da última versão de cada nota ao Ollama em 127.0.0.1 com bge-m3.
+A consulta retorna até cinco títulos, versões e similaridades. Os vetores são
+recalculados a cada busca. Se uma nota exceder o limite do modelo, a consulta
+falha sem truncar o texto. A revisão escolar não recebe as notas.
+
 ## Alerta de contexto
+
+### Avaliação offline de 26/12/2026
+
+Na raiz, execute `python3 -m unittest discover -s scripts -p 'test_*.py'`.
+Os oito casos de `test_dany_health.py` passaram de 6/8 para 8/8. A suíte
+Python completa terminou com 38/38 após restaurar a compatibilidade de
+`usage()`. Os casos usam SQLite temporário e entradas sintéticas.
+No resumo de contexto, JSON inválido e contadores booleanos agora contam
+como amostras ausentes. O diagnóstico completo ainda pode indicar
+indisponibilidade se a leitura do texto falhar. Essa avaliação não cobre
+o runtime Rust nem a integração completa do playbook.
+
+Na rodada seguinte passaram 43/43 testes Python, incluindo 13 de diagnóstico.
+Os cinco novos casos cobrem recuperação de amostras, falha parcial, sessão
+ausente, texto sensível fragmentado antes da primeira mensagem do usuário
+e marcadores de transcrição em turnos com chamadas de ferramentas.
+
+### Consulta local
+
+No modo completo, confira `privacy_available` dentro de `opencode`.
+Se a análise de mensagens falhar, o diagnóstico preserva as métricas de
+contexto disponíveis e emite `privacy_unavailable`. Nesse caso os contadores
+de privacidade ficam ausentes. Os alertas `session_unavailable` e
+`router_unavailable` identificam outras fontes indisponíveis. Qualquer um
+desses três alertas gera saída 2. O modo `--context-only` dispensa a análise
+de mensagens e do roteador.
+
+Para consultar apenas os contadores de tokens da sessão mais recente da Dany,
+use `python3 scripts/dany_health.py --context-only`. Nesse modo o diagnóstico
+dispensa o 9Router e não extrai texto das mensagens nem avalia dados pessoais.
+Com amostra válida, `remaining_tokens` indica a folga e `excess_tokens` indica
+o excesso em relação ao orçamento local.
+
+Nos dois modos, `context_budget_history` indica que uma chamada anterior
+atingiu o limite e a última não está classificada como `limit`. Esse aviso
+gera saída 1 mesmo depois de o consumo baixar. Se a última amostra estiver
+ausente ou incompleta, `context_unknown` gera saída 2, com prioridade sobre
+os avisos. A ausência de sessão também gera saída 2.
 
 `python3 scripts/dany_health.py --budget 32000` usa o orçamento local informado.
 O campo context.percent compara a última amostra com esse valor. O nível

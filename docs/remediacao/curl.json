@@ -1,0 +1,11 @@
+{
+  "cve": "CVE-2023-38545",
+  "cwe": "CWE-122",
+  "produto": "curl / libcurl",
+  "correcao": "Para esta CVE, usar uma versão mantida que inclua a correção introduzida em 8.4.0 ou aplicar o patch oficial compatível.",
+  "boletim": "https://curl.se/docs/CVE-2023-38545.html",
+  "patch": "https://github.com/curl/curl/commit/fb4415d8aee6c1",
+  "consulta": "2026-12-27",
+  "parecer": "pendente",
+  "revisao": null
+}

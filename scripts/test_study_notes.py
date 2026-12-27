@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import study_notes
 
 from dany_health import usage
 
@@ -62,6 +64,59 @@ os._exit(0)
         for body in (" ", "x" * 65537):
             self.call("salvar", "a", body=body, code=1)
         self.assertEqual(self.call("listar"), "{}\n")
+
+    def test_missing_source(self):
+        copy = Path(self.env["HOME"]) / "missing.db"
+        self.call("backup", copy, code=1)
+        self.assertFalse(copy.exists())
+        self.assertFalse(self.path.exists())
+
+    def test_missing_revision(self):
+        for text in ("um", "dois", "tres"):
+            self.call("salvar", "a", body=text)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DELETE FROM notes WHERE revision=2")
+        copy = self.path.with_name("gap.db")
+        self.call("backup", copy, code=1)
+        self.assertFalse(copy.exists())
+        self.call("verificar", code=1)
+
+    def test_copy_validation(self):
+        self.call("salvar", "a", body="texto")
+        copy = self.path.with_name("valid.db")
+        self.call("backup", copy)
+        self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+        self.path.rename(self.path.with_suffix(".old"))
+        self.assertIn("1 versões", self.call("verificar-backup", copy))
+        self.assertFalse(self.path.exists())
+        copy.write_bytes(b"invalid")
+        self.call("verificar-backup", copy, code=1)
+
+    def test_symbolic_link(self):
+        self.call("salvar", "a", body="texto")
+        other = self.path.rename(self.path.with_suffix(".old"))
+        self.path.symlink_to(other)
+        self.call("salvar", "a", body="novo", code=1)
+        self.assertIn("1 versões", self.call("verificar-backup", other))
+
+    def test_interrupted_publish(self):
+        dest = Path(self.env["HOME"]) / "backup.db"
+        with patch.object(study_notes.os, "fsync", side_effect=OSError):
+            with self.assertRaises(OSError):
+                study_notes.publish_copy(b"unfinished", dest)
+        self.assertEqual(list(dest.parent.iterdir()), [])
+
+    def test_recovered_history(self):
+        self.call("salvar", "a", body="inicial")
+        self.call("salvar", "a", body="atual")
+        copy = self.path.with_name("recovered.db")
+        self.call("backup", copy)
+        self.path.rename(self.path.with_suffix(".old"))
+        copy.rename(self.path)
+        self.assertEqual(self.call("ler", "a", "--version", "1"), "inicial")
+        self.assertEqual(self.call("ler", "a"), "atual")
+        self.call("salvar", "a", "--base", "2", body="nova")
+        self.assertIn("3 versões", self.call("verificar"))
 
     def test_backup(self):
         self.call("salvar", "a", body="texto")
