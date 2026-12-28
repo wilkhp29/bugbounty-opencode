@@ -1,0 +1,126 @@
+{
+  "status": "partial",
+  "elapsed_s": 0.24,
+  "request_count": 20,
+  "principals": [
+    {
+      "alias": "A",
+      "user_id": 53,
+      "identity_verified": true
+    },
+    {
+      "alias": "B",
+      "user_id": 54,
+      "identity_verified": true
+    }
+  ],
+  "canary": {
+    "kind": "basket_item",
+    "id": 47,
+    "owner_alias": "B"
+  },
+  "probe": {
+    "verdict": "confirmed",
+    "differential_verdict": "confirmed",
+    "evidence_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run15-bola-basket-item-cross-account.json",
+    "evidence_sha256": "78ea8adce80b61538432bb2f747946c320a08ee6617b3b81898e8933f855fac2",
+    "confirmed_ok": true
+  },
+  "scoreboard_before": {
+    "total": 118,
+    "solved": [
+      {
+        "id": 4,
+        "name": "Admin Registration"
+      },
+      {
+        "id": 20,
+        "name": "DOM XSS"
+      },
+      {
+        "id": 27,
+        "name": "Error Handling"
+      },
+      {
+        "id": 45,
+        "name": "Login Admin"
+      },
+      {
+        "id": 60,
+        "name": "Password Strength"
+      },
+      {
+        "id": 63,
+        "name": "Privacy Policy"
+      },
+      {
+        "id": 67,
+        "name": "Repetitive Registration"
+      },
+      {
+        "id": 75,
+        "name": "Score Board"
+      },
+      {
+        "id": 87,
+        "name": "View Basket"
+      },
+      {
+        "id": 101,
+        "name": "Bonus Payload"
+      }
+    ],
+    "solved_count": 10
+  },
+  "scoreboard_after": {
+    "total": 118,
+    "solved": [
+      {
+        "id": 4,
+        "name": "Admin Registration"
+      },
+      {
+        "id": 20,
+        "name": "DOM XSS"
+      },
+      {
+        "id": 27,
+        "name": "Error Handling"
+      },
+      {
+        "id": 45,
+        "name": "Login Admin"
+      },
+      {
+        "id": 60,
+        "name": "Password Strength"
+      },
+      {
+        "id": 63,
+        "name": "Privacy Policy"
+      },
+      {
+        "id": 67,
+        "name": "Repetitive Registration"
+      },
+      {
+        "id": 75,
+        "name": "Score Board"
+      },
+      {
+        "id": 87,
+        "name": "View Basket"
+      },
+      {
+        "id": 101,
+        "name": "Bonus Payload"
+      }
+    ],
+    "solved_count": 10
+  },
+  "confirmed_count": 1,
+  "candidate_count": 0,
+  "false_positive_count": 0,
+  "scoreboard_delta": 0,
+  "precision_not_calculated": "only one bounded, contract-validated hypothesis; no benchmark truth denominator"
+}

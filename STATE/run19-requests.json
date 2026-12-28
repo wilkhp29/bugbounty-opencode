@@ -1,0 +1,90 @@
+[
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "POST",
+    "path": "/api/Users",
+    "status": 201,
+    "size": 324,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "POST",
+    "path": "/rest/user/login",
+    "status": 200,
+    "size": 833,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/rest/captcha",
+    "status": 200,
+    "size": 48,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/rest/captcha",
+    "status": 200,
+    "size": 49,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "POST",
+    "path": "/api/Feedbacks",
+    "status": 201,
+    "size": 180,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/api/Feedbacks",
+    "status": 200,
+    "size": 6637,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/rest/captcha",
+    "status": 200,
+    "size": 49,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "POST",
+    "path": "/api/Feedbacks",
+    "status": 201,
+    "size": 151,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:19:40Z",
+    "method": "GET",
+    "path": "/api/Feedbacks",
+    "status": 200,
+    "size": 6761,
+    "principal_alias": "A"
+  }
+]

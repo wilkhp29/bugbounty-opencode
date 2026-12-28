@@ -1,0 +1,23 @@
+{
+  "requests": 11,
+  "elapsed_s": 4.0,
+  "class": "stored_xss_feedback",
+  "positive_status": 201,
+  "control_status": 201,
+  "positive_owner_verified": true,
+  "control_owner_verified": true,
+  "positive_execution": false,
+  "negative_execution": false,
+  "browser_available": true,
+  "browser_error": null,
+  "verdict": "unresolved",
+  "evidence_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-xss-feedback.json",
+  "evidence_sha256": "c7c5ddf4eaafee28f9a4e13e426ae61535899c3ce71d19b3cb2f679c09fb4293",
+  "confirmed_ok": false,
+  "artifacts": {
+    "positive_screenshot": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-xss-551be1.png",
+    "positive_dom": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-xss-551be1.html",
+    "control_screenshot": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-benign-1ad990.png",
+    "control_dom": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-benign-1ad990.html"
+  }
+}

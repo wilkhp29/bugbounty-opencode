@@ -1,0 +1,130 @@
+[
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/api/Users",
+    "status": 201,
+    "size": 324,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/rest/user/login",
+    "status": 200,
+    "size": 833,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/api/Users",
+    "status": 201,
+    "size": 324,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/rest/user/login",
+    "status": 200,
+    "size": 833,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "B"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "B"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/api/Challenges",
+    "status": 200,
+    "size": 69065,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/captcha",
+    "status": 200,
+    "size": 48,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/api/Feedbacks",
+    "status": 201,
+    "size": 183,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/api/Feedbacks",
+    "status": 200,
+    "size": 6328,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/rest/captcha",
+    "status": 200,
+    "size": 48,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "POST",
+    "path": "/api/Feedbacks",
+    "status": 201,
+    "size": 183,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/api/Feedbacks",
+    "status": 200,
+    "size": 6484,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:06:10Z",
+    "method": "GET",
+    "path": "/api/Challenges",
+    "status": 200,
+    "size": 69065,
+    "principal_alias": "anon"
+  }
+]

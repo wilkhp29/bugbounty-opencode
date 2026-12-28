@@ -1,0 +1,13 @@
+{
+  "calls": 10,
+  "http_200": 10,
+  "schema_valid": 4,
+  "served_models": [
+    "deepseek-v4.1-flash-1214:free"
+  ],
+  "drift_detected": false,
+  "usage_reported": 10,
+  "cost_reported": 0,
+  "latency_ms_min": 2709,
+  "latency_ms_max": 6157
+}

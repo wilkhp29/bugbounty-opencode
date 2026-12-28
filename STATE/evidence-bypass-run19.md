@@ -1,0 +1,3 @@
+# EvidenceRecorder bypass — Run 19
+
+Status: partial, runtime bypass não comprovado. A chamada `GET /rest/user/whoami` com recorder desligado não foi feita: não seria prova que o caminho de um probe de segurança fail-closed e não foi integrada ao runner real. A fase sintética `scripts/test_run18_evidence_bypass.py` passou 4/4 (sem persistence quando wrapper desliga; com recorder ligado grava artifact), mas não desliga a dependência no caminho ativo. Provas reais Run19 mostram chamada do recorder e evidência persistida no mesmo processo (`run19-xss-feedback.json`, `run19-input_validation-empty-registration.json`); isto prova o caminho ligado, não o bypass. Nenhum resultado é promovido com base apenas no teste sintético.

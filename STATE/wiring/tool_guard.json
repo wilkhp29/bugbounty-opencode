@@ -1,0 +1,32 @@
+{
+  "expressions": {
+    "4e55b6292bc61483dd3be11fea1c1e77b2f2c19d57812e6282fc899c62e74e6b": {
+      "tab": "bundle-tab",
+      "first_seen": 1798405982.1720417,
+      "last_seen": 1798405982.1720417,
+      "count": 1
+    },
+    "1faf99b923027054c8af232c1e1bffdf0b7b444db3e470428d95a46744717844": {
+      "tab": "bundle-tab",
+      "first_seen": 1798405982.2578108,
+      "last_seen": 1798405982.2578108,
+      "count": 1
+    },
+    "b682dac3059ff9e3b965aac86a821449e983a6fe0301dd0c3ca833bef94e1a04": {
+      "tab": "bundle-tab",
+      "first_seen": 1798405982.3338096,
+      "last_seen": 1798405982.3338096,
+      "count": 1
+    }
+  },
+  "urls": {
+    "f960fc983a2bc719627550cc2cb3977e78dabb01d739a8430f1b5263a2c5e440": {
+      "url": "http://localhost:3000/",
+      "tab": "bundle-tab",
+      "first_seen": 1798405982.1722147,
+      "last_seen": 1798405982.334076,
+      "count": 3
+    }
+  },
+  "disparados": 2
+}

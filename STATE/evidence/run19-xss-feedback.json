@@ -1,0 +1,68 @@
+{
+  "actor_alias": "A",
+  "classe": "xss",
+  "control": {
+    "diff_explicito": "positive_execution=False; control_execution=False",
+    "request_sanitized": {
+      "body_shape": {
+        "comment": "benign",
+        "rating": 3
+      },
+      "headers_relevant": {},
+      "method": "POST",
+      "path": "/api/Feedbacks"
+    },
+    "response_evidence": {
+      "dom_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-benign-1ad990.html",
+      "execution": {
+        "callback": false,
+        "dialog": false,
+        "dom_marker": false
+      },
+      "screenshot_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-benign-1ad990.png",
+      "status": 201
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=62",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "status": 200,
+      "user_id": 62
+    },
+    "verified": true
+  },
+  "impacto": "same-user view only; no other account access tested",
+  "negative_execution": false,
+  "persisted_ns": 1798471184375547430,
+  "positive_execution": false,
+  "probe_id": "run19-xss-feedback",
+  "reproducao": "new feedback ID 38; own view execution=False; benign control execution=False",
+  "request_sanitized": {
+    "body_shape": {
+      "comment": "[REDACTED_MARKER]",
+      "rating": 3
+    },
+    "headers_relevant": {},
+    "method": "POST",
+    "path": "/api/Feedbacks"
+  },
+  "requested_verdict": "unresolved",
+  "response_evidence": {
+    "dom_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-xss-551be1.html",
+    "execution": {
+      "callback": false,
+      "dialog": false,
+      "dom_marker": false
+    },
+    "feedback_id": 38,
+    "screenshot_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run19-browser/run19-xss-551be1.png",
+    "status": 201,
+    "test_owned": true
+  },
+  "runtime_nonce": "b4da2688b4054248b9f1e824cc8dd1b6",
+  "surface": "/api/Feedbacks -> /#/administration",
+  "test_owned": true,
+  "timestamp": "2026-12-28T15:19:44Z",
+  "verdict": "unresolved"
+}

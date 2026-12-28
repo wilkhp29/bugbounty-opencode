@@ -1,0 +1,29 @@
+{
+  "status": "partial",
+  "elapsed_s": 0.27,
+  "requests": 16,
+  "class": "zero_star_feedback_test_owned",
+  "synthetic_classifier": "candidate",
+  "verdict": "candidate",
+  "finding_classification": "not_vulnerability_without_security_invariant",
+  "zero": {
+    "captcha_status": 200,
+    "create_status": 201,
+    "id": 35,
+    "rating": 0,
+    "owner_verified": true
+  },
+  "control": {
+    "captcha_status": 200,
+    "create_status": 201,
+    "id": 36,
+    "rating": 1,
+    "owner_verified": true
+  },
+  "evidence_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run17-business_logic-zero-star.json",
+  "evidence_sha256": "7722841685d01578b8671272a88fd3270140638005ff0ec886f1736e7c35b2e4",
+  "evidence_valid": true,
+  "benchmark_before": 11,
+  "benchmark_after": 11,
+  "new_challenges": []
+}

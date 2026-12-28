@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-28T13:20:13-0300",
+  "total": 118,
+  "solved_count": 12,
+  "solved": [
+    {
+      "id": 4,
+      "name": "Admin Registration"
+    },
+    {
+      "id": 20,
+      "name": "DOM XSS"
+    },
+    {
+      "id": 25,
+      "name": "Empty User Registration"
+    },
+    {
+      "id": 27,
+      "name": "Error Handling"
+    },
+    {
+      "id": 45,
+      "name": "Login Admin"
+    },
+    {
+      "id": 60,
+      "name": "Password Strength"
+    },
+    {
+      "id": 63,
+      "name": "Privacy Policy"
+    },
+    {
+      "id": 67,
+      "name": "Repetitive Registration"
+    },
+    {
+      "id": 75,
+      "name": "Score Board"
+    },
+    {
+      "id": 87,
+      "name": "View Basket"
+    },
+    {
+      "id": 94,
+      "name": "Zero Stars"
+    },
+    {
+      "id": 101,
+      "name": "Bonus Payload"
+    }
+  ]
+}

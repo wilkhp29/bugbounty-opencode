@@ -1,0 +1,2 @@
+timestamp_utc,method,route,status,kind,note
+2026-12-27T21:13:02.172Z,EVAL,/,200,deliberate,gate:eval:tab=bundle-tab

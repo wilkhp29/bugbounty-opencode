@@ -1,0 +1,18 @@
+{
+  "status": "partial",
+  "elapsed_s": 0.16,
+  "requests": 10,
+  "normal_item_id": 51,
+  "negative_item_id": null,
+  "create_status": 500,
+  "normal_read": 200,
+  "negative_read": 0,
+  "invariant_violated": false,
+  "verdict": "unresolved",
+  "evidence_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run18-business_logic-negative-quantity.json",
+  "evidence_valid": true,
+  "confirmed_ok": false,
+  "before": 11,
+  "after": 11,
+  "new_challenges": []
+}

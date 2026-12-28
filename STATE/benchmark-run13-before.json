@@ -1,0 +1,48 @@
+{
+  "source": "GET http://localhost:3000/api/Challenges",
+  "captured_at": "2026-12-28T11:29:43-03:00",
+  "total": 118,
+  "solved_count": 10,
+  "solved": [
+    {
+      "id": 4,
+      "name": "Admin Registration"
+    },
+    {
+      "id": 20,
+      "name": "DOM XSS"
+    },
+    {
+      "id": 27,
+      "name": "Error Handling"
+    },
+    {
+      "id": 45,
+      "name": "Login Admin"
+    },
+    {
+      "id": 60,
+      "name": "Password Strength"
+    },
+    {
+      "id": 63,
+      "name": "Privacy Policy"
+    },
+    {
+      "id": 67,
+      "name": "Repetitive Registration"
+    },
+    {
+      "id": 75,
+      "name": "Score Board"
+    },
+    {
+      "id": 87,
+      "name": "View Basket"
+    },
+    {
+      "id": 101,
+      "name": "Bonus Payload"
+    }
+  ]
+}

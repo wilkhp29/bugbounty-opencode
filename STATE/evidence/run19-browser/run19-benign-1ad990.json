@@ -1,0 +1,12 @@
+{
+  "url": "http://localhost:3000/#/administration",
+  "payload_marker": "run19-benign-control",
+  "execution": {
+    "dialog": [],
+    "callback": [],
+    "dom_marker": false
+  },
+  "payload_marker_in_dom": false,
+  "title": "OWASP Juice Shop",
+  "ts": 1798471182.819874
+}

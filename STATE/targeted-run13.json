@@ -1,0 +1,23 @@
+{
+  "mode": "targeted",
+  "budget_limit_requests": 300,
+  "budget_limit_seconds": 900,
+  "status": "partial-no-positive-payloads",
+  "scoreboard_before": "10/118",
+  "scoreboard_after": "10/118",
+  "newly_solved": [],
+  "probe_attempted": {
+    "method": "POST",
+    "route": "/rest/user/login",
+    "type": "benign invalid-credential control",
+    "status": 401,
+    "token_or_session_present": false
+  },
+  "not_executed": [
+    "SQLi login payload: n\u00e3o enviado; tentativa de bypass de autentica\u00e7\u00e3o n\u00e3o necess\u00e1ria para prova controlada.",
+    "admin role registration: bloqueado por regra amb\u00edgua; escopo s\u00f3 autoriza objeto novo via fluxo ordin\u00e1rio, n\u00e3o atribui\u00e7\u00e3o deliberada de admin.",
+    "password reset de usu\u00e1rios de cat\u00e1logo/preexistentes: proibido.",
+    "CAPTCHA answer exposta: p\u00fablico-por-design/classe B, zero budget."
+  ],
+  "remaining_budget": "n\u00e3o consumido integralmente; sem lote ofensivo executado"
+}

@@ -1,0 +1,173 @@
+{
+  "mode": "targeted",
+  "run_id": "run12-targeted",
+  "timestamp": "2026-12-28T14:13:35Z",
+  "elapsed_s": 34.6,
+  "login": {
+    "A": true,
+    "B": true
+  },
+  "user_ids": {
+    "A": 33,
+    "B": 34
+  },
+  "test_objects": {
+    "run_id": "run12-targeted",
+    "objects": {
+      "A": {
+        "user_id": 33,
+        "basket_id": 9,
+        "address_id": 39,
+        "basket_item_id": 42,
+        "feedback_id": 30
+      },
+      "B": {
+        "user_id": 34,
+        "basket_id": 10,
+        "address_id": 40,
+        "basket_item_id": 43,
+        "feedback_id": 31
+      }
+    },
+    "blocked": [],
+    "state_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/test_objects.json",
+    "objects_created": 6,
+    "all_verified": true,
+    "timestamp": "2026-12-28T14:13:00Z"
+  },
+  "routes_count": 39,
+  "actions_planned": 38,
+  "actions_by_source": {
+    "engine-bola": 18,
+    "engine-sensitive-data": 5,
+    "engine-compose": 1,
+    "engine-anomaly": 1,
+    "engine-browser-xss-reflected": 1,
+    "engine-browser-xss-stored": 1,
+    "engine-browser-xss-dom": 1,
+    "engine-browser-csrf": 1,
+    "engine-browser-clickjacking": 1,
+    "targeted": 8
+  },
+  "loop_summary": {
+    "run_id": "run12-targeted",
+    "iterations": 63,
+    "requests_used": 63,
+    "cost_usd": 0.063,
+    "findings": 3,
+    "candidates": 56,
+    "observations": 63,
+    "stop_reason": "max-iterations",
+    "saturated": false,
+    "domain": "auth",
+    "g_sources": {
+      "matriz": 3,
+      "G1": 5,
+      "G2": 12,
+      "G3": 0,
+      "anomalia": 4,
+      "composicao": 16,
+      "rag": 3,
+      "assumption": 0,
+      "engine-bola": 8,
+      "engine-sensitive-data": 5,
+      "engine-compose": 1,
+      "engine-anomaly": 1,
+      "engine-browser-xss-reflected": 1,
+      "engine-browser-xss-stored": 1,
+      "engine-browser-xss-dom": 1,
+      "engine-browser-csrf": 1,
+      "engine-browser-clickjacking": 1
+    },
+    "llm_served_model": null,
+    "llm_mode": false
+  },
+  "reconciliation": {
+    "evidence_files": 43,
+    "evidence_schema_valid": 43,
+    "evidence_confirmed_ok": 34,
+    "evidence_downgraded_from_confirmed": 0,
+    "evidence_by_verdict": {
+      "candidate": 31,
+      "confirmed": 7,
+      "blocked": 4,
+      "unresolved": 1
+    },
+    "ledger_confirmed_rows": 3,
+    "ledger_confirmed_runtime_verified": 3,
+    "ledger_reclassified_without_evidence": 0,
+    "candidates": 56,
+    "observations": 63,
+    "browser_artifacts": 24,
+    "confirmed_findings": [
+      {
+        "id": "find-7d608e4a",
+        "route": "/api/Users",
+        "method": "GET",
+        "classe": "A",
+        "fonte": "engine-sensitive-data",
+        "verdict": "confirmed",
+        "evidence_probe_id": "run12-targeted-sensitive_data-284d49c196",
+        "evidence_path": "/tmp/opencode/run12-targeted/evidence/run12-targeted-sensitive_data-284d49c196.json",
+        "semantic_verdict": "real_vulnerability"
+      },
+      {
+        "id": "find-ff0fb830",
+        "route": "/api/BasketItems/43",
+        "method": "GET",
+        "classe": "A",
+        "fonte": "engine-bola",
+        "verdict": "confirmed",
+        "evidence_probe_id": "run12-targeted-bola-fbb33f6564",
+        "evidence_path": "/tmp/opencode/run12-targeted/evidence/run12-targeted-bola-fbb33f6564.json",
+        "semantic_verdict": "real_vulnerability"
+      },
+      {
+        "id": "find-120e7378",
+        "route": "/rest/basket/10",
+        "method": "GET",
+        "classe": "A",
+        "fonte": "engine-bola",
+        "verdict": "confirmed",
+        "evidence_probe_id": "run12-targeted-bola-0cac3801b6",
+        "evidence_path": "/tmp/opencode/run12-targeted/evidence/run12-targeted-bola-0cac3801b6.json",
+        "semantic_verdict": "real_vulnerability"
+      }
+    ]
+  },
+  "llm_mode": false,
+  "provider_mode": "rule-primary",
+  "scoreboard_before": {
+    "total": 118,
+    "solved_count": 10,
+    "solved_ids": [
+      4,
+      20,
+      27,
+      45,
+      60,
+      63,
+      67,
+      75,
+      87,
+      101
+    ]
+  },
+  "scoreboard_after": {
+    "total": 118,
+    "solved_count": 10,
+    "solved_ids": [
+      4,
+      20,
+      27,
+      45,
+      60,
+      63,
+      67,
+      75,
+      87,
+      101
+    ]
+  },
+  "state_dir": "/tmp/opencode/run12-targeted"
+}

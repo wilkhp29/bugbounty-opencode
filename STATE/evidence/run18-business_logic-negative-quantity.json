@@ -1,0 +1,64 @@
+{
+  "actor_alias": "A",
+  "classe": "business_logic",
+  "control": {
+    "diff_explicito": "negative create=500, normal item read=200",
+    "request_sanitized": {
+      "body_shape": {
+        "BasketId": "[TEST_OWNED]",
+        "ProductId": 1,
+        "quantity": 1
+      },
+      "headers_relevant": {},
+      "method": "POST",
+      "path": "/api/BasketItems"
+    },
+    "response_evidence": {
+      "quantity": 1,
+      "status": 200
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=61",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "status": 200,
+      "user_id": 61
+    },
+    "verified": true
+  },
+  "impacto": "only newly created synthetic basket item; no checkout or financial effect tested",
+  "persisted_ns": 1798470634864037066,
+  "probe_id": "run18-business_logic-negative-quantity",
+  "reproducao": "create normal quantity=1 item and negative quantity=-1 item under A; read both; statuses 200/0",
+  "request_sanitized": {
+    "body_shape": {
+      "BasketId": "[TEST_OWNED]",
+      "ProductId": 1,
+      "quantity": -1
+    },
+    "headers_relevant": {},
+    "method": "POST",
+    "path": "/api/BasketItems"
+  },
+  "requested_verdict": "unresolved",
+  "response_evidence": {
+    "anomalous": {
+      "price_present": false,
+      "quantity": null,
+      "status": 0,
+      "total_present": false
+    },
+    "invariant_violated": false,
+    "normal": {
+      "quantity": 1,
+      "status": 200
+    },
+    "status": 500
+  },
+  "runtime_nonce": "7c0579228604464abf5f8ac600e8b3ab",
+  "surface": "/api/BasketItems",
+  "test_owned": true,
+  "timestamp": "2026-12-28T15:10:34Z",
+  "verdict": "unresolved"
+}

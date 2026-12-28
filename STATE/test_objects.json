@@ -1,0 +1,387 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-28T14:13:14Z",
+  "objects": [
+    {
+      "run_id": "run12-scored",
+      "object_type": "address",
+      "alias": "A",
+      "id": 35,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 33,
+        "owner_read_status": 200,
+        "owner_read_user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "basket_item",
+      "alias": "A",
+      "id": 38,
+      "basket_id": 9,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 9,
+        "basket_contains_item": true,
+        "item_basket_id": 9,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 24,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "address",
+      "alias": "B",
+      "id": 36,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 34,
+        "owner_read_status": 200,
+        "owner_read_user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "basket_item",
+      "alias": "B",
+      "id": 39,
+      "basket_id": 10,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 10,
+        "basket_contains_item": true,
+        "item_basket_id": 10,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "feedback",
+      "alias": "B",
+      "id": 25,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:40Z"
+    },
+    {
+      "run_id": "run12-scored",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 26,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:11:52Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "address",
+      "alias": "A",
+      "id": 37,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 33,
+        "owner_read_status": 200,
+        "owner_read_user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "basket_item",
+      "alias": "A",
+      "id": 40,
+      "basket_id": 9,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 9,
+        "basket_contains_item": true,
+        "item_basket_id": 9,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 27,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "address",
+      "alias": "B",
+      "id": 38,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 34,
+        "owner_read_status": 200,
+        "owner_read_user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "basket_item",
+      "alias": "B",
+      "id": 41,
+      "basket_id": 10,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 10,
+        "basket_contains_item": true,
+        "item_basket_id": 10,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "feedback",
+      "alias": "B",
+      "id": 28,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:20Z"
+    },
+    {
+      "run_id": "run12-blind",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 29,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:12:34Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "address",
+      "alias": "A",
+      "id": 39,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 33,
+        "owner_read_status": 200,
+        "owner_read_user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "basket_item",
+      "alias": "A",
+      "id": 42,
+      "basket_id": 9,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 9,
+        "basket_contains_item": true,
+        "item_basket_id": 9,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 30,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "address",
+      "alias": "B",
+      "id": 40,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "owner_list_status": 200,
+        "owner_list_contains_object": true,
+        "owner_list_user_id": 34,
+        "owner_read_status": 200,
+        "owner_read_user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "basket_item",
+      "alias": "B",
+      "id": 43,
+      "basket_id": 10,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 200,
+      "verification": {
+        "basket_status": 200,
+        "basket_id": 10,
+        "basket_contains_item": true,
+        "item_basket_id": 10,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "feedback",
+      "alias": "B",
+      "id": 31,
+      "owner_user_id": 34,
+      "owner_alias": "B",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 34,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:01Z"
+    },
+    {
+      "run_id": "run12-targeted",
+      "object_type": "feedback",
+      "alias": "A",
+      "id": 32,
+      "owner_user_id": 33,
+      "owner_alias": "A",
+      "created_status": 201,
+      "verification": {
+        "list_status": 200,
+        "contains_object": true,
+        "user_id": 33,
+        "verified": true
+      },
+      "test_owned": true,
+      "timestamp": "2026-12-28T14:13:14Z"
+    }
+  ]
+}

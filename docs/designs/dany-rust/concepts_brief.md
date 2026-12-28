@@ -38,6 +38,7 @@ O ciclo volta de validação para mapa/hipóteses quando não confirma. O alvo p
 - `ledger`: armazenamento local transacional por campanha, eventos append-only e índices para deduplicação.
 - `reporter`: relatório determinístico a partir de findings, PoCs e recibos verificados.
 - `eval`: fixtures locais com falhas conhecidas e casos negativos; mede cobertura de etapas, confirmação, falsos positivos, retomada e latência.
+- `browser` (Fatia 7, experimental): Chromium headless via `headless_chrome` pinado e `DANY_CHROME_PATH`; Fetch interception pre-dispatch bloqueia origens diferentes, mas exige teste local zero-leak/bypass. Confirmação XSS por callback positivo e controle negativo, validation browser e audit integração ainda não aceitos. Não tratar artefato parcial como achado.
 
 O LLM produz planos estruturados; código Rust valida esquema, pré-condições, escopo, duplicatas e transições. Ferramentas não são chamadas por texto livre sem validação. Concorrência deve ser dinâmica por hipóteses independentes, com um executor serial para operações que compartilham conta/sessão.
 

@@ -1,0 +1,99 @@
+{
+  "actor_alias": "A",
+  "attacker_id": 72,
+  "classe": "bola",
+  "control": {
+    "diff_explicito": "A-on-B=200; B-own=200; A-own=200; anon=401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/rest/basket/38"
+    },
+    "response_evidence": {
+      "a_own_status": 200,
+      "anonymous_denied": true,
+      "owner_status": 200,
+      "status": 401
+    }
+  },
+  "downgrade_reasons": [
+    "bola:missing_owner_marker"
+  ],
+  "identity_proof": {
+    "campo_que_prova_identidade": "new A/B principals verified via whoami",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "owner_b_id": 73,
+      "status": 200,
+      "user_id": 72
+    },
+    "verified": true
+  },
+  "impacto": "read access to synthetic object created in this run only; no preexisting data",
+  "owner_id": 73,
+  "owner_marker": null,
+  "paired_responses": {
+    "a_on_a": {
+      "status": 200
+    },
+    "a_on_b": {
+      "owner_marker": null,
+      "status": 200
+    },
+    "anon_on_b": {
+      "status": 401
+    },
+    "b_on_b": {
+      "status": 200
+    }
+  },
+  "persisted_ns": 1798474685147781954,
+  "probe_id": "run23-bola_basket-210116d565",
+  "reproducao": "create fresh object for B and A; compare A/B/A-own/anonymous reads; request count=20",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/rest/basket/38"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "minimal_shape": {
+      "a_user_id": 72,
+      "b_user_id": 73,
+      "basket_a_id": 37,
+      "basket_b_id": 38,
+      "products_present": true,
+      "response_shape": "object_with_Products"
+    },
+    "object_kind": "bola_basket",
+    "owner_alias": "B",
+    "paired_responses": {
+      "a_on_a": {
+        "control": "A own fresh object",
+        "status": 200
+      },
+      "a_on_b": {
+        "meaningful_canary": true,
+        "owner_marker": 73,
+        "status": 200
+      },
+      "anon_on_b": {
+        "denied": true,
+        "status": 401
+      },
+      "b_on_b": {
+        "control": "B owner",
+        "status": 200
+      }
+    },
+    "status": 200,
+    "synthetic_canary": true,
+    "test_owned": true
+  },
+  "runtime_nonce": "f461a563f475455ba2dcc3faad345c7a",
+  "surface": "/rest/basket/38",
+  "timestamp": "2026-12-28T16:18:05Z",
+  "verdict": "candidate"
+}

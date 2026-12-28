@@ -1,0 +1,53 @@
+{
+  "actor_alias": "A",
+  "classe": "generic",
+  "control": {
+    "diff_explicito": "empty=400; valid=201",
+    "request_sanitized": {
+      "body_shape": {
+        "email": "[REDACTED]",
+        "password": "[REDACTED]",
+        "passwordRepeat": "[REDACTED]"
+      },
+      "headers_relevant": {},
+      "method": "POST",
+      "path": "/api/Users"
+    },
+    "response_evidence": {
+      "status": 201
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=63",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "status": 200,
+      "user_id": 63
+    },
+    "verified": true
+  },
+  "impacto": "only acceptance of a new empty test-owned registration; no login/capability effect asserted",
+  "persisted_ns": 1798471262832378905,
+  "probe_id": "run19-input_validation-empty-registration",
+  "reproducao": "POST /api/Users empty fields -> 400; valid new control -> 201",
+  "request_sanitized": {
+    "body_shape": {
+      "email": "",
+      "password": "[REDACTED]",
+      "passwordRepeat": "[REDACTED]"
+    },
+    "headers_relevant": {},
+    "method": "POST",
+    "path": "/api/Users"
+  },
+  "requested_verdict": "candidate",
+  "response_evidence": {
+    "empty_account_id_present": false,
+    "status": 400,
+    "test_owned_new_account": true
+  },
+  "runtime_nonce": "87473777acbf4651b767e9b82cc9a4f3",
+  "surface": "/api/Users",
+  "timestamp": "2026-12-28T15:21:02Z",
+  "verdict": "candidate"
+}

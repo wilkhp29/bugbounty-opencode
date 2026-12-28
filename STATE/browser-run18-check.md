@@ -1,0 +1,3 @@
+# Browser/gate check — Run 18
+
+Status: integração browser indisponível nesta sessão (namespace browser/browse não exposto como ferramenta invocável via tool catalog desta conversa). Host-side Chromium/Playwright ainda não foi validado como caminho autorizado nesta run. A regra exige gate `bb_browse_gate.py` antes de qualquer browse/browser dispatch; não farei dispatch direto nem simulação com Chromium alternativo. Gate existe em `scripts/bb_browse_gate.py`, mas não há interface MCP/browser ligada para cumprir gate + observação real neste contexto. Nenhum browser dispatch ocorreu. Stored XSS fica `blocked-por-browser`; não interpretar como tested-negative.

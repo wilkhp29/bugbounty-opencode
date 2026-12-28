@@ -20,6 +20,52 @@ The current vertical slice provides:
 
 The Rust CLI also declares commands for authentication, verification and impact chains. This overview is partial. The design draft describes intended controls. Neither CLI declarations nor a completed simulation establish end-to-end enforcement.
 
+### Headless browser (experimental, partial)
+
+The browser module uses pinned `headless_chrome` 1.0.22. This version compiled with the recorded Rust toolchain (rustc/cargo 1.99.1 and rustfmt 1.10.0) and provides typed CDP rather than a hand-rolled WebSocket lifecycle. Chromium must already be installed. Browser processes are launched headless (`--headless=new` via the crate). `DANY_CHROME_PATH` overrides automatic detection; when unset, Dany checks in order `/usr/bin/chromium`, `/usr/bin/chromium-browser`, `/usr/bin/google-chrome`, `/usr/bin/google-chrome-stable`, and `/snap/bin/chromium`. If none is executable, the CLI returns a typed error listing the searched paths and suggesting `DANY_CHROME_PATH`. Local HTTP is accepted only for loopback, remote origins must use HTTPS, and the initial/final URL is checked against campaign origin. Fetch interception is enabled before navigation to fail requests outside the exact campaign origin. Functional zero-leak/bypass tests remain required; this is not yet an accepted XSS finding workflow.
+
+```sh
+DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- browse <campaign> http://127.0.0.1:3000/
+DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- browse <campaign> http://127.0.0.1:3000/ --cookie-env DANY_TEST_COOKIE --canary danyabc123dany
+DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- xss-check <campaign> <artifact-id> --canary danyabc123dany
+```
+
+Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest and bounded excerpt. The commands are experimental: `xss-check` currently reruns a page and is not equivalent to validated reflected/DOM sink confirmation; canary text appearing in HTML is not execution. Examples should use a same-origin callback canary and a benign negative control. Fuzz-template `validation: browser`, CLIENT_CONFIRMED finding transitions, complete dialog/network instrumentation, and acceptance-grade interception bypass tests remain GAPs.
+
+## Suíte ofensiva (`offensive/`)
+
+A pasta `offensive/` implementa a camada ofensiva em Python (stdlib apenas),
+com escopo estrito de origem, contador de requisições no ponto de despacho e
+provas sanitizadas. Principais comandos (`python3 -m offensive <cmd>`):
+`init`, `recon`, `discover`, `exploit`, `chain`, `payloads`, `evade`,
+`auth enum|creds`, `session jwt-none|jwt-weak|cookies`,
+`privesc mass-assign|admin-path`, `access-control bola`, `race`,
+`enum ports|subdomains`, `cloud bucket`, `ad ntlm|kerberos`, `lateral reuse`,
+`post analyze`, `c2 listen`, `chain-exec`, `validate`, `tools list|nuclei|httpx|ffuf|dalfox|sqlmap`,
+`rag seed|ingest|query|eval`, `finetune --out`, `agent`, `optimize plan|metrics` e `bench`.
+Escopo multi-origem opcional: `init --extra-origin URL` (repetível).
+
+As classes de descoberta incluem `ssrf`, `ssti`, `waf_bypass`, `upload`,
+`bola` e `race`, todas com oráculo + controle + reexecução. Os verificadores Rust
+(`verify_*` em `dany/src/main.rs`) também foram endurecidos: o despacho agora
+retém corpo e `Location`, e XSS/SQLi/open redirect/mass assignment/SSRF/
+info leak/OTP/BOLA comparam marcadores reais em vez de status/bytes.
+
+```sh
+python3 -m offensive init /tmp/dany-campanha --origin http://127.0.0.1:3022 --mutation
+python3 -m offensive agent /tmp/dany-campanha     # recon → descoberta → auth/sessão/privesc → exploit → cadeia
+python3 -m offensive bench                        # laboratório sintético local (offline)
+python3 -m unittest discover -s scripts -p 'test_offensive.py'
+```
+
+Cada capacidade, garantia e limite está descrito em
+[docs/ofensivo/README.md](docs/ofensivo/README.md). O baseline do benchmark
+fica em [docs/ofensivo/benchmark-baseline.json](docs/ofensivo/benchmark-baseline.json)
+(38/38 em duas variantes de rota, precisão e recall 1.0, 288 requisições;
+`rag_eval` com recall@1 1.0 e uplift 0.9474). Candidato ainda não é achado:
+`discover` cria candidatos com oráculo/controle e `exploit` só confirma após
+repetir o oráculo contra o controle.
+
 ## Build and run locally
 
 ```sh

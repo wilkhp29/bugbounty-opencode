@@ -101,6 +101,10 @@ Proposed Cargo workspace:
 
 The workspace can start as one crate with modules and split into crates once boundaries stabilize; avoid premature crate churn. Traits define `LlmBackend`, `ToolAdapter`, `PatternMemory`, `Ledger` and `AlertSink`, with local fakes for tests.
 
+### Headless browser module (Fatia 7; partial implementation)
+
+`dany/src/browser.rs` pins `headless_chrome = 1.0.22` and launches the configured Chromium in headless mode. `DANY_CHROME_PATH` absence is a typed error. It checks HTTPS remote / loopback HTTP and campaign same-origin; Fetch interception is installed before navigation and fails requests outside the exact origin with BlockedByClient. A persisted blocked count is not a substitute for local A/B/C zero-leak and bypass tests, which remain required. Evidence has SHA-256, a bounded redacted excerpt and mode 0600. XSS verdict semantics remain experimental: reflected canary text is not execution proof, and no `CLIENT_CONFIRMED` state may be inferred from this partial artifact. Fuzz validation-schema gating, functional XSS callback controls and audit integration remain future work.
+
 ## 8. LLM portability and low-capability mode
 
 At startup, the provider adapter tests endpoint reachability, basic completion, JSON adherence, context limit and tool-call support without target data. A model profile records observed capabilities and reliability, not vendor claims.

@@ -1,0 +1,100 @@
+{
+  "actor_alias": "A",
+  "attacker_id": null,
+  "classe": "bola",
+  "control": {
+    "diff_explicito": "A-on-B=200; B-own=200; A-own=200; anon=401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/api/BasketItems/64"
+    },
+    "response_evidence": {
+      "a_own_status": 200,
+      "anonymous_denied": true,
+      "owner_status": 200,
+      "status": 401
+    }
+  },
+  "downgrade_reasons": [
+    "bola:missing_owner_marker",
+    "bola:missing_actor_or_owner_id"
+  ],
+  "identity_proof": {
+    "campo_que_prova_identidade": "new A/B principals verified via whoami",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "owner_b_id": 79,
+      "status": 200,
+      "user_id": 78
+    },
+    "verified": true
+  },
+  "impacto": "read access to synthetic object created in this run only; no preexisting data",
+  "owner_id": null,
+  "owner_marker": null,
+  "paired_responses": {
+    "a_on_a": {
+      "status": 200
+    },
+    "a_on_b": {
+      "owner_marker": null,
+      "status": 200
+    },
+    "anon_on_b": {
+      "status": 401
+    },
+    "b_on_b": {
+      "status": 200
+    }
+  },
+  "persisted_ns": 1798474794298544146,
+  "probe_id": "run23-bola_basket_item-cf5142014f",
+  "reproducao": "create fresh object for B and A; compare A/B/A-own/anonymous reads; request count=17",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/api/BasketItems/64"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "minimal_shape": {
+      "a_id": 78,
+      "a_item_id": 65,
+      "b_id": 79,
+      "b_item_id": 64,
+      "b_owner_id": 79,
+      "canary_owner_field": "BasketId"
+    },
+    "object_kind": "bola_basket_item",
+    "owner_alias": "B",
+    "paired_responses": {
+      "a_on_a": {
+        "control": "A own fresh object",
+        "status": 200
+      },
+      "a_on_b": {
+        "meaningful_canary": true,
+        "owner_marker": null,
+        "status": 200
+      },
+      "anon_on_b": {
+        "denied": true,
+        "status": 401
+      },
+      "b_on_b": {
+        "control": "B owner",
+        "status": 200
+      }
+    },
+    "status": 200,
+    "synthetic_canary": true,
+    "test_owned": true
+  },
+  "runtime_nonce": "91dc4d11444743729c63b5362c678fe0",
+  "surface": "/api/BasketItems/64",
+  "timestamp": "2026-12-28T16:19:54Z",
+  "verdict": "candidate"
+}

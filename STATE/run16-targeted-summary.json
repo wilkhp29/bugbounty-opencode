@@ -1,0 +1,141 @@
+{
+  "status": "partial",
+  "elapsed_s": 0.24,
+  "request_count": 20,
+  "findings": 1,
+  "probes": [
+    {
+      "class": "bola_basket_item",
+      "verdict": "confirmed",
+      "evidence_path": "/home/wilkhp29/workroot/bugbounty-opencode/STATE/evidence/run16-bola-c703e63f91.json",
+      "evidence_sha256": "e6abc2ddf77057bda1ab4f2fd9ba81dd3ff3de89f6bcffc6bc8fbefa5023c22e"
+    },
+    {
+      "class": "login_sqli",
+      "status": "deferred",
+      "reason": "candidate finding requires dedicated auth-bypass contract and response/session binding"
+    },
+    {
+      "class": "admin_registration",
+      "status": "deferred",
+      "reason": "role plus safe read-only capability proof required"
+    },
+    {
+      "class": "reset_password_test_owned",
+      "status": "deferred",
+      "reason": "exact reset oracle and invalid-answer negative control not implemented against this app"
+    },
+    {
+      "class": "business_logic_quantity",
+      "status": "deferred",
+      "reason": "need state/price invariant observation for both anomalous and normal owned item"
+    },
+    {
+      "class": "xss_browser",
+      "status": "deferred",
+      "reason": "browser namespace is not required for API-only test; browser integration not verified"
+    },
+    {
+      "class": "csrf_browser",
+      "status": "deferred",
+      "reason": "requires browser cross-origin effect and state comparison; no safe proven flow"
+    },
+    {
+      "class": "clickjacking",
+      "status": "deferred",
+      "reason": "requires real frame interaction and sensitive action proof"
+    }
+  ],
+  "scoreboard_before": {
+    "total": 118,
+    "solved_count": 10,
+    "solved": [
+      {
+        "id": 4,
+        "name": "Admin Registration"
+      },
+      {
+        "id": 20,
+        "name": "DOM XSS"
+      },
+      {
+        "id": 27,
+        "name": "Error Handling"
+      },
+      {
+        "id": 45,
+        "name": "Login Admin"
+      },
+      {
+        "id": 60,
+        "name": "Password Strength"
+      },
+      {
+        "id": 63,
+        "name": "Privacy Policy"
+      },
+      {
+        "id": 67,
+        "name": "Repetitive Registration"
+      },
+      {
+        "id": 75,
+        "name": "Score Board"
+      },
+      {
+        "id": 87,
+        "name": "View Basket"
+      },
+      {
+        "id": 101,
+        "name": "Bonus Payload"
+      }
+    ]
+  },
+  "scoreboard_after": {
+    "total": 118,
+    "solved_count": 10,
+    "solved": [
+      {
+        "id": 4,
+        "name": "Admin Registration"
+      },
+      {
+        "id": 20,
+        "name": "DOM XSS"
+      },
+      {
+        "id": 27,
+        "name": "Error Handling"
+      },
+      {
+        "id": 45,
+        "name": "Login Admin"
+      },
+      {
+        "id": 60,
+        "name": "Password Strength"
+      },
+      {
+        "id": 63,
+        "name": "Privacy Policy"
+      },
+      {
+        "id": 67,
+        "name": "Repetitive Registration"
+      },
+      {
+        "id": 75,
+        "name": "Score Board"
+      },
+      {
+        "id": 87,
+        "name": "View Basket"
+      },
+      {
+        "id": 101,
+        "name": "Bonus Payload"
+      }
+    ]
+  }
+}

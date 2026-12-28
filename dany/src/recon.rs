@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, thread, time::Duration};
 use url::Url;
 
 #[derive(Debug,Clone)]
-pub struct Observation { pub source: &'static str, pub summary: String }
+pub struct Observation { pub source: &'static str, pub summary: String, pub route_like_strings: Vec<String>, pub code_signals: Vec<String> }
 
 pub fn collect_static(origin:&str)->Result<Vec<Observation>>{
     let base=Url::parse(origin).context("invalid campaign origin")?;
@@ -29,12 +29,12 @@ pub fn collect_static(origin:&str)->Result<Vec<Observation>>{
     let status=root_response.status();
     let ctype=root_response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|x|x.to_str().ok()).unwrap_or("unknown").to_string();
     if status.is_redirection(){
-        out.push(Observation{source:"tool_output",summary:format!("Origin returned redirect status {status}; redirect was not followed")});
+        out.push(Observation{source:"tool_output",summary:format!("Origin returned redirect status {status}; redirect was not followed"),route_like_strings:vec![],code_signals:vec![]});
         return Ok(out)
     }
     let html=root_response.text().context("could not read origin HTML")?;
     let title=Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap().captures(&html).and_then(|c|c.get(1)).map(|m|m.as_str().split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_else(||"(no title)".into());
-    out.push(Observation{source:"browser_observation",summary:format!("Root HTML response status={status}; content_type={ctype}; title={title}; bytes={}",html.len())});
+    out.push(Observation{source:"browser_observation",summary:format!("Root HTML response status={status}; content_type={ctype}; title={title}; bytes={}",html.len()),route_like_strings:vec![],code_signals:vec![]});
     for cap in js_re.captures_iter(&html).chain(css_re.captures_iter(&html)){
         if let Some(raw)=cap.get(1){
             if let Ok(url)=base.join(raw.as_str()){
@@ -53,7 +53,7 @@ pub fn collect_static(origin:&str)->Result<Vec<Observation>>{
         let body=match response.text(){Ok(b)=>b,Err(_)=>continue};
         let (routes,signals)=extract_static_signals(&body,&string_re);
         let path=url.path();
-        out.push(Observation{source:"static_artifact",summary:format!("Static asset {path}; content_type={ctype}; bytes={}; route_like_strings={}; code_signals={}",body.len(),serde_json::to_string(&routes)?,serde_json::to_string(&signals)?)});
+        out.push(Observation{source:"static_artifact",summary:format!("Static asset {path}; content_type={ctype}; bytes={}",body.len()),route_like_strings:routes,code_signals:signals});
     }
     Ok(out)
 }

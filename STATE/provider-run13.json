@@ -1,0 +1,81 @@
+{
+  "calls": [
+    {
+      "call": 1,
+      "schema_valid": false,
+      "latency_ms": 4536,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 2,
+      "schema_valid": false,
+      "latency_ms": 5315,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 3,
+      "schema_valid": false,
+      "latency_ms": 4570,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 4,
+      "schema_valid": false,
+      "latency_ms": 4093,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 5,
+      "schema_valid": false,
+      "latency_ms": 3896,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 6,
+      "schema_valid": false,
+      "latency_ms": 5363,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 7,
+      "schema_valid": false,
+      "latency_ms": 5021,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 8,
+      "schema_valid": false,
+      "latency_ms": 4252,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 9,
+      "schema_valid": false,
+      "latency_ms": 4558,
+      "error_class": "LLMError",
+      "served_model": null
+    },
+    {
+      "call": 10,
+      "schema_valid": false,
+      "latency_ms": 3455,
+      "error_class": "LLMError",
+      "served_model": null
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "valid": 0,
+    "latency_ms_min": 3455,
+    "latency_ms_max": 5363,
+    "served_model": null
+  }
+}

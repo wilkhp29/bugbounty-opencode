@@ -1,0 +1,11 @@
+{
+  "created_this_run": true,
+  "principals": [
+    {
+      "alias": "A",
+      "user_id": 62,
+      "role": null,
+      "identity_verified": true
+    }
+  ]
+}

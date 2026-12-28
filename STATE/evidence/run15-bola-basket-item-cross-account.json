@@ -1,0 +1,125 @@
+{
+  "actor_alias": "A",
+  "attacker_id": 53,
+  "classe": "bola",
+  "control": {
+    "diff_explicito": "positive=200; control=401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/api/BasketItems/47"
+    },
+    "response_evidence": {
+      "status": 401
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=53",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "alias": "A",
+      "status": 200,
+      "user_id": 53
+    },
+    "verified": true
+  },
+  "impacto": "cross-account read of a new synthetic basket item",
+  "owner_id": 54,
+  "owner_marker": "21",
+  "paired_responses": {
+    "a_on_a": {
+      "body_excerpt": {
+        "BasketId": 20,
+        "ProductId": 1,
+        "createdAt": "2026-12-28T14:48:58.164Z",
+        "id": 48,
+        "quantity": 1,
+        "updatedAt": "2026-12-28T14:48:58.164Z"
+      },
+      "status": 200
+    },
+    "a_on_b": {
+      "body_excerpt": {
+        "BasketId": 21,
+        "ProductId": 1,
+        "createdAt": "2026-12-28T14:48:58.089Z",
+        "id": 47,
+        "quantity": 1,
+        "updatedAt": "2026-12-28T14:48:58.089Z"
+      },
+      "status": 200
+    },
+    "anon_on_b": {
+      "status": 401
+    },
+    "b_on_b": {
+      "body_excerpt": {
+        "BasketId": 21,
+        "ProductId": 1,
+        "createdAt": "2026-12-28T14:48:58.089Z",
+        "id": 47,
+        "quantity": 1,
+        "updatedAt": "2026-12-28T14:48:58.089Z"
+      },
+      "status": 200
+    }
+  },
+  "persisted_ns": 1798469338201287654,
+  "probe_id": "run15-bola-basket-item-cross-account",
+  "reproducao": "A=200, owner B=200, A own=200, anon=401",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/api/BasketItems/47"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "owner_marker_present": true,
+    "paired_responses": {
+      "a_on_a": {
+        "body_excerpt": {
+          "BasketId": 20,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:48:58.164Z",
+          "id": 48,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:48:58.164Z"
+        },
+        "status": 200
+      },
+      "a_on_b": {
+        "body_excerpt": {
+          "BasketId": 21,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:48:58.089Z",
+          "id": 47,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:48:58.089Z"
+        },
+        "status": 200
+      },
+      "anon_on_b": {
+        "status": 401
+      },
+      "b_on_b": {
+        "body_excerpt": {
+          "BasketId": 21,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:48:58.089Z",
+          "id": 47,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:48:58.089Z"
+        },
+        "status": 200
+      }
+    },
+    "status": 200
+  },
+  "runtime_nonce": "c2603b8a73764128b18c3fa45df81ea8",
+  "surface": "/api/BasketItems/47",
+  "test_owned": true,
+  "timestamp": "2026-12-28T14:48:58Z",
+  "verdict": "confirmed"
+}

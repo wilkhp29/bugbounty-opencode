@@ -1,0 +1,82 @@
+[
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "POST",
+    "path": "/api/Users",
+    "status": 201,
+    "size": 324,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "POST",
+    "path": "/rest/user/login",
+    "status": 200,
+    "size": 833,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/rest/user/whoami",
+    "status": 200,
+    "size": 145,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/api/Challenges",
+    "status": 200,
+    "size": 69065,
+    "principal_alias": "anon"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "POST",
+    "path": "/api/BasketItems",
+    "status": 200,
+    "size": 156,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/api/BasketItems/51",
+    "status": 200,
+    "size": 156,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "POST",
+    "path": "/api/BasketItems",
+    "status": 500,
+    "size": 2421,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/api/BasketItems/51",
+    "status": 200,
+    "size": 156,
+    "principal_alias": "A"
+  },
+  {
+    "ts": "2026-12-28T15:10:34Z",
+    "method": "GET",
+    "path": "/api/Challenges",
+    "status": 200,
+    "size": 69065,
+    "principal_alias": "anon"
+  }
+]

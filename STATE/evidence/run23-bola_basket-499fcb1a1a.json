@@ -1,0 +1,62 @@
+{
+  "actor_alias": "A",
+  "classe": "bola",
+  "control": {
+    "diff_explicito": "A-on-B=200; B-own=200; A-own=200; anon=401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/rest/basket/34"
+    },
+    "response_evidence": {
+      "a_own_status": 200,
+      "anonymous_denied": true,
+      "owner_status": 200,
+      "status": 401
+    }
+  },
+  "downgrade_reasons": [
+    "bola:missing_paired_responses"
+  ],
+  "identity_proof": {
+    "campo_que_prova_identidade": "new A/B principals verified via whoami",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "owner_b_id": 69,
+      "status": 200,
+      "user_id": 68
+    },
+    "verified": true
+  },
+  "impacto": "read access to synthetic object created in this run only; no preexisting data",
+  "persisted_ns": 1798474534783422872,
+  "probe_id": "run23-bola_basket-499fcb1a1a",
+  "reproducao": "create fresh object for B and A; compare A/B/A-own/anonymous reads; request count=20",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/rest/basket/34"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "minimal_shape": {
+      "a_user_id": 68,
+      "b_user_id": 69,
+      "basket_a_id": 33,
+      "basket_b_id": 34,
+      "products_present": true,
+      "response_shape": "object_with_Products"
+    },
+    "object_kind": "bola_basket",
+    "owner_alias": "B",
+    "status": 200,
+    "synthetic_canary": true,
+    "test_owned": true
+  },
+  "runtime_nonce": "acd9f48cc17c4c66bbff6f7ee16794a1",
+  "surface": "/rest/basket/34",
+  "timestamp": "2026-12-28T16:15:34Z",
+  "verdict": "candidate"
+}

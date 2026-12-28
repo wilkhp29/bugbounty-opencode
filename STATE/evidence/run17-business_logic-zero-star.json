@@ -1,0 +1,63 @@
+{
+  "actor_alias": "A",
+  "classe": "business_logic",
+  "control": {
+    "diff_explicito": "owned zero-star rating=0 vs owned control=1",
+    "request_sanitized": {
+      "body_shape": {
+        "comment": "[SYNTHETIC]",
+        "rating": 1
+      },
+      "headers_relevant": {},
+      "method": "POST",
+      "path": "/api/Feedbacks"
+    },
+    "response_evidence": {
+      "rating": 1,
+      "status": 201
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=59",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "status": 200,
+      "user_id": 59
+    },
+    "verified": true
+  },
+  "impacto": "challenge-only synthetic feedback creation; no cross-user or financial effect demonstrated",
+  "persisted_ns": 1798470370539489651,
+  "probe_id": "run17-business_logic-zero-star",
+  "reproducao": "new A-owned feedback rating 0 status=201; separate A-owned rating 1 control status=201; owner verified on both",
+  "request_sanitized": {
+    "body_shape": {
+      "comment": "[SYNTHETIC]",
+      "rating": 0
+    },
+    "headers_relevant": {},
+    "method": "POST",
+    "path": "/api/Feedbacks"
+  },
+  "requested_verdict": "candidate",
+  "response_evidence": {
+    "anomalous": {
+      "rating": 0,
+      "status": 201,
+      "test_owned": true
+    },
+    "challenge_oracle": "zero-star feedback accepted; no vulnerability inferred",
+    "invariant_violated": false,
+    "normal": {
+      "rating": 1,
+      "status": 201,
+      "test_owned": true
+    },
+    "status": 201
+  },
+  "runtime_nonce": "8b8b5086e9334db1906ac0a05ff323f0",
+  "surface": "/api/Feedbacks",
+  "test_owned": true,
+  "timestamp": "2026-12-28T15:06:10Z",
+  "verdict": "candidate"
+}

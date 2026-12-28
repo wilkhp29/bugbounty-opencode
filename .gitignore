@@ -14,3 +14,5 @@
 /campaigns/
 .env.*
 !.env.example
+
+/offensive/__pycache__/

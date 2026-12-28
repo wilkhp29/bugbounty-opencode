@@ -21,9 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - run: python3 -m py_compile scripts/*.py
+      - run: python3 -m py_compile scripts/*.py offensive/*.py
       - run: bash -n scripts/dany-rag.sh
       - run: bash -n scripts/build-dany-rag.sh
+      - run: bash -n scripts/bb_activity.sh
 
   dany-runtime:
     runs-on: ubuntu-latest
@@ -32,10 +33,18 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: dany -> target
+
+      - name: Format check
+        run: cargo fmt --manifest-path dany/Cargo.toml --check
+
+      - name: Lint
+        run: cargo clippy --locked --manifest-path dany/Cargo.toml --all-targets -- -D warnings
 
       - name: Check
         run: cargo check --locked --manifest-path dany/Cargo.toml

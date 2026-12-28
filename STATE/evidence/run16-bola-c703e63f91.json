@@ -1,0 +1,87 @@
+{
+  "actor_alias": "A",
+  "classe": "generic",
+  "control": {
+    "diff_explicito": "200 vs 401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/api/BasketItems/49"
+    },
+    "response_evidence": {
+      "status": 401
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "user.id=55",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "status": 200,
+      "user_id": 55
+    },
+    "verified": true
+  },
+  "impacto": "cross-account read of a new synthetic basket item",
+  "persisted_ns": 1798469844925409166,
+  "probe_id": "run16-bola-c703e63f91",
+  "reproducao": "A=200; owner B=200; own A=200; anon=401",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/api/BasketItems/49"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "attacker_id": 55,
+    "owner_id": 56,
+    "owner_marker": 23,
+    "owner_marker_present": true,
+    "paired_responses": {
+      "a_on_a": {
+        "body_excerpt": {
+          "BasketId": 22,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:57:24.869Z",
+          "id": 50,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:57:24.869Z"
+        },
+        "status": 200
+      },
+      "a_on_b": {
+        "body_excerpt": {
+          "BasketId": 23,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:57:24.836Z",
+          "id": 49,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:57:24.836Z"
+        },
+        "status": 200
+      },
+      "anon_on_b": {
+        "status": 401
+      },
+      "b_on_b": {
+        "body_excerpt": {
+          "BasketId": 23,
+          "ProductId": 1,
+          "createdAt": "2026-12-28T14:57:24.836Z",
+          "id": 49,
+          "quantity": 1,
+          "updatedAt": "2026-12-28T14:57:24.836Z"
+        },
+        "status": 200
+      }
+    },
+    "probe_class": "bola",
+    "status": 200,
+    "test_owned": true
+  },
+  "runtime_nonce": "f5eabf5ede5646eda89259d0c9aaeaaf",
+  "surface": "/api/BasketItems/49",
+  "timestamp": "2026-12-28T14:57:24Z",
+  "verdict": "confirmed"
+}

@@ -1,0 +1,446 @@
+[
+  {
+    "id": "PATTERN-001",
+    "klass": "xss_reflection",
+    "surface": "web_api",
+    "technique": "reflected-xss-canary",
+    "summary": "Reflexão de entrada sem escape em resposta HTML; um canário com '<' e '>' aparece literalmente no corpo.",
+    "recognition_signals": [
+      "parâmetro de query refletido em HTML",
+      "canário com '<' e '>' retornado sem escape",
+      "resposta text/html"
+    ],
+    "verification_steps": [
+      "enviar canário '<danyX7f3a>' no parâmetro",
+      "confirmar presença literal no HTML",
+      "repetir e comparar com baseline sem o canário",
+      "confirmar contexto executável (fora de atributo escapado)"
+    ],
+    "false_positive_controls": [
+      "parâmetro equivalente codificado por endpoint seguro",
+      "baseline sem o canário",
+      "reflexão apenas em JSON (não HTML)"
+    ],
+    "safe_test_guidance": "Usar canário inofensivo com alert(1) e apenas uma requisição de controle por parâmetro.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-002",
+    "klass": "sqli_error",
+    "surface": "web_api",
+    "technique": "error-based-quote-oracle",
+    "summary": "Aspas no parâmetro produzem erro de sintaxe SQL do banco; sinal clássico de concatenação insegura.",
+    "recognition_signals": [
+      "aspas simples alteram resposta",
+      "mensagem de erro sqlite/mysql/postgres/ora",
+      "mesmo parâmetro retorna normal sem aspas"
+    ],
+    "verification_steps": [
+      "baseline com valor original",
+      "anexar aspas ao valor",
+      "procurar assinatura de erro SQL",
+      "repetir e descartar erro genérico de aplicação"
+    ],
+    "false_positive_controls": [
+      "baseline sem aspas",
+      "parâmetro que não chega ao banco",
+      "página de erro genérica sem dialeto SQL"
+    ],
+    "safe_test_guidance": "Apenas aspas e comparação de erro; não executar UNION nem funções de tempo sem necessidade.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-003",
+    "klass": "open_redirect",
+    "surface": "web",
+    "technique": "redirect-param-external-origin",
+    "summary": "Parâmetro de redirecionamento aceita URL externa e responde 3xx com Location para a origem informada.",
+    "recognition_signals": [
+      "parâmetro next/url/redirect/return",
+      "resposta 3xx",
+      "Location aponta para domínio informado"
+    ],
+    "verification_steps": [
+      "baseline com destino local",
+      "enviar URL externa .invalid",
+      "verificar Location",
+      "repetir para confirmar"
+    ],
+    "false_positive_controls": [
+      "baseline sem URL externa",
+      "redirect relativo que permanece na origem"
+    ],
+    "safe_test_guidance": "Usar domínio .invalid reservado; não seguir o redirecionamento.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-004",
+    "klass": "path_traversal",
+    "surface": "web",
+    "technique": "dotdot-passwd-marker",
+    "summary": "Parâmetro de caminho/arquivo aceita ../ e devolve conteúdo de /etc/passwd.",
+    "recognition_signals": [
+      "parâmetro file/path/name/page",
+      "resposta contém 'root:x:0:0:'",
+      "valor original retorna outro conteúdo"
+    ],
+    "verification_steps": [
+      "baseline com nome de arquivo local",
+      "injetar ../../../../etc/passwd",
+      "procurar marcador 'root:x:0:0:'",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "baseline sem o marcador",
+      "parâmetro que apenas ecoa o valor"
+    ],
+    "safe_test_guidance": "Ler somente /etc/passwd ou arquivo de test-owned; não gravar nem apagar arquivos.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-005",
+    "klass": "exposed_file",
+    "surface": "web",
+    "technique": "dotenv-status-signature",
+    "summary": "Arquivo .env (ou .git/HEAD) serve conteúdo com pares chave=valor em HTTP 200.",
+    "recognition_signals": [
+      "/.env retorna 200",
+      "corpo tem linhas NOME=valor",
+      "não é HTML de fallback"
+    ],
+    "verification_steps": [
+      "GET no caminho conhecido",
+      "checar status 200 e assinatura",
+      "comparar com caminho inexistente",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "caminho inexistente 404",
+      "SPA que devolve index.html para tudo"
+    ],
+    "safe_test_guidance": "Ler apenas metadados; nunca persistir valores de segredo em relatório.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-006",
+    "klass": "cors",
+    "surface": "web_api",
+    "technique": "origin-reflect-with-credentials",
+    "summary": "Access-Control-Allow-Origin reflete a origem de atacante junto a Access-Control-Allow-Credentials: true.",
+    "recognition_signals": [
+      "ACAO igual ao Origin enviado",
+      "ACAC true",
+      "sem Origin não há ACAO refletida"
+    ],
+    "verification_steps": [
+      "GET com cabeçalho Origin de origem externa reservada",
+      "ler ACAO/ACAC",
+      "GET sem Origin como controle",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "sem Origin",
+      "ACAO curinga sem credenciais",
+      "endpoint sem dados sensíveis"
+    ],
+    "safe_test_guidance": "Usar origem .invalid; apenas requisição de leitura.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-007",
+    "klass": "user_enumeration",
+    "surface": "auth",
+    "technique": "login-response-diff",
+    "summary": "Login responde de forma diferente para usuário existente com senha errada e para usuário inexistente.",
+    "recognition_signals": [
+      "status ou corpo diferentes",
+      "mensagens 'usuário não encontrado' vs 'senha inválida'"
+    ],
+    "verification_steps": [
+      "probe com usuário comum e senha errada",
+      "probe com usuário aleatório e mesma senha",
+      "comparar status e corpo normalizado",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "respostas idênticas para ambos",
+      "diferença causada por eco do username"
+    ],
+    "safe_test_guidance": "Poucas tentativas; evitar lockout; não testar lista grande de usuários.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-008",
+    "klass": "default_credentials",
+    "surface": "auth",
+    "technique": "small-default-credential-family",
+    "summary": "Login aceita uma credencial padrão conhecida de uma família pequena.",
+    "recognition_signals": [
+      "POST de login",
+      "resposta de sucesso sem marcador de falha",
+      "acerto reproduzível"
+    ],
+    "verification_steps": [
+      "tentar família pequena e parar no primeiro acerto",
+      "repetir o acerto",
+      "comparar com tentativa que falhou"
+    ],
+    "false_positive_controls": [
+      "tentativas anteriores falham",
+      "página de erro 200 com texto 'invalid'"
+    ],
+    "safe_test_guidance": "No máximo seis tentativas; conta de teste; senha nunca vai para o ledger.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-009",
+    "klass": "jwt_none",
+    "surface": "auth",
+    "technique": "alg-none-unsigned-token",
+    "summary": "Rota autenticada aceita JWT com alg=none e assinatura vazia.",
+    "recognition_signals": [
+      "rota exige Bearer (401 sem token)",
+      "token alg none com payload admin retorna 200"
+    ],
+    "verification_steps": [
+      "controle sem token -> 401/403",
+      "montar header alg none, payload admin, assinatura vazia",
+      "enviar Authorization Bearer",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "rota pública (200 sem token)",
+      "validador rejeita assinatura vazia"
+    ],
+    "safe_test_guidance": "Apenas GET de leitura; payload sintético sem dados reais.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-010",
+    "klass": "jwt_weak_secret",
+    "surface": "auth",
+    "technique": "hmac-wordlist-crack",
+    "summary": "JWT HS256 assinado com segredo fraco de dicionário; token pode ser forjado.",
+    "recognition_signals": [
+      "token JWT HS256",
+      "assinatura confere com segredo de lista pequena"
+    ],
+    "verification_steps": [
+      "testar HMAC localmente contra lista pequena",
+      "reassinar o mesmo payload",
+      "enviar e comparar com controle 401"
+    ],
+    "false_positive_controls": [
+      "segredo fora da lista",
+      "token RS256"
+    ],
+    "safe_test_guidance": "Lista pequena de segredos genéricos; não gravar o segredo em claro no relatório.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-011",
+    "klass": "mass_assignment",
+    "surface": "web_api",
+    "technique": "role-field-stored-on-register",
+    "summary": "Registro aceita campo role/is_admin do cliente e armazena o papel elevado.",
+    "recognition_signals": [
+      "registro normal devolve papel padrão",
+      "registro com role=admin devolve role admin",
+      "resposta ecoa campo armazenado"
+    ],
+    "verification_steps": [
+      "registro de controle sem campos privilegiados",
+      "registro com role=admin e is_admin=true",
+      "comparar papel devolvido",
+      "repetir com novo sufixo"
+    ],
+    "false_positive_controls": [
+      "controle já devolve admin",
+      "campo ecoado mas não armazenado"
+    ],
+    "safe_test_guidance": "Contas de teste próprias; verificar apenas papel armazenado; impacto a jusante precisa de operação somente-leitura.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-012",
+    "klass": "security_headers",
+    "surface": "web",
+    "technique": "missing-hardening-headers",
+    "summary": "Resposta raiz omite CSP/X-Frame-Options, nosniff ou referrer-policy.",
+    "recognition_signals": [
+      "cabeçalhos ausentes",
+      "resposta HTML"
+    ],
+    "verification_steps": [
+      "GET raiz",
+      "listar cabeçalhos ausentes",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "cabeçalho presente sob outro nome",
+      "apenas API JSON sem HTML"
+    ],
+    "safe_test_guidance": "Achado informativo; não confundir ausência de cabeçalho com exploração confirmada.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-013",
+    "klass": "cookie_flags",
+    "surface": "auth",
+    "technique": "cookie-missing-flags",
+    "summary": "Set-Cookie sem HttpOnly, Secure ou SameSite.",
+    "recognition_signals": [
+      "cabeçalho Set-Cookie",
+      "ausência de atributo de proteção"
+    ],
+    "verification_steps": [
+      "GET que emite cookie",
+      "inspecionar atributos",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "cookie já com os atributos",
+      "cookie não sensível"
+    ],
+    "safe_test_guidance": "Não imprimir o valor do cookie.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-014",
+    "klass": "admin_path",
+    "surface": "web",
+    "technique": "anonymous-admin-route",
+    "summary": "Rota administrativa responde 200 com conteúdo administrativo sem autenticação.",
+    "recognition_signals": [
+      "GET anônimo em /admin",
+      "corpo com marcador administrativo"
+    ],
+    "verification_steps": [
+      "GET anônimo",
+      "comparar com rota protegida equivalente",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "página de login na rota admin",
+      "403/401 anônimo"
+    ],
+    "safe_test_guidance": "Somente leitura; não acionar ações administrativas.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-015",
+    "klass": "ssrf",
+    "surface": "web_api",
+    "technique": "url-param-internal-target",
+    "summary": "Parâmetro de URL busca recurso interno ou metadados de nuvem.",
+    "recognition_signals": [
+      "parâmetro url/uri/fetch",
+      "resposta reflete conteúdo de destino interno"
+    ],
+    "verification_steps": [
+      "baseline com URL pública",
+      "injetar endereço de metadados de nuvem",
+      "verificar conteúdo de metadados",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "resposta estática",
+      "erro de conexão sem conteúdo interno"
+    ],
+    "safe_test_guidance": "Preferir loopback e metadados com resposta curta; evitar varredura de portas.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-016",
+    "klass": "ssti",
+    "surface": "web",
+    "technique": "template-math-probe",
+    "summary": "Expressão aritmética de template é avaliada no servidor (7*7 -> 49).",
+    "recognition_signals": [
+      "{{7*7}} retorna 49",
+      "contexto de template em parâmetro"
+    ],
+    "verification_steps": [
+      "enviar {{7*7}}",
+      "verificar '49' na resposta",
+      "confirmar com expressão diferente"
+    ],
+    "false_positive_controls": [
+      "resposta ecoa a expressão literal",
+      "49 presente no texto original"
+    ],
+    "safe_test_guidance": "Apenas expressão aritmética; sem chamada de sistema.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-017",
+    "klass": "bola",
+    "surface": "web_api",
+    "technique": "two-principal-object-compare",
+    "summary": "Dois primários autenticados distintos recebem o mesmo objeto no mesmo caminho; o anônimo é negado.",
+    "recognition_signals": [
+      "caminho de objeto terminando em id numérico",
+      "dois tokens distintos recebem corpo idêntico",
+      "anônimo recebe 401/403"
+    ],
+    "verification_steps": [
+      "GET com primário A e primário B",
+      "comparar corpo e status",
+      "controle anônimo",
+      "repetir as duas leituras"
+    ],
+    "false_positive_controls": [
+      "objeto público acessível anonimamente",
+      "respostas diferentes entre os primários",
+      "corpo vazio"
+    ],
+    "safe_test_guidance": "Usar apenas objetos de teste próprios e o mínimo de campos necessários; não enumerar ids.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-018",
+    "klass": "race",
+    "surface": "web_api",
+    "technique": "single-use-parallel-redeem",
+    "summary": "Operação de uso único aceita o mesmo código várias vezes quando enviada em paralelo.",
+    "recognition_signals": [
+      "repetição sequencial do código é rejeitada",
+      "envios simultâneos aceitos mais de uma vez"
+    ],
+    "verification_steps": [
+      "controle: primeiro uso aceito, reuso sequencial rejeitado",
+      "disparar N envios simultâneos com código novo",
+      "contar respostas 2xx",
+      "confirmar >1 sucesso"
+    ],
+    "false_positive_controls": [
+      "reuso sequencial aceito (não é uso único)",
+      "apenas um sucesso em paralelo"
+    ],
+    "safe_test_guidance": "Poucos envios simultâneos; usar códigos de teste próprios; não repetir em produção sensível.",
+    "maturity": "heuristic"
+  },
+  {
+    "id": "PATTERN-019",
+    "klass": "waf_bypass",
+    "surface": "web",
+    "technique": "encoding-bypass-naive-waf",
+    "summary": "Filtro bloqueia o payload literal mas aceita a variante codificada que o servidor decodifica e reflete.",
+    "recognition_signals": [
+      "payload cru recebe 403/406",
+      "mesma carga percent-encoded é refletida"
+    ],
+    "verification_steps": [
+      "enviar payload literal e observar bloqueio",
+      "enviar variante percent-encoded",
+      "confirmar reflexão",
+      "repetir"
+    ],
+    "false_positive_controls": [
+      "payload literal também refletido",
+      "variante codificada não é refletida"
+    ],
+    "safe_test_guidance": "Usar canário inofensivo e poucas variantes de codificação.",
+    "maturity": "heuristic"
+  }
+]

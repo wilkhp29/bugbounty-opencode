@@ -73,6 +73,17 @@ Use esta skill automatically when the request concerns CTF, bug bounty, pentest,
 - Shell pede aprovação no OpenCode. O relatório final fica para revisão humana;
   nunca submeta nem contate programas automaticamente.
 
+## Runtime Dany: modos e confirmação ativa
+
+O runtime `dany-runtime` aceita `--mode bug-bounty` (alias `bugbounty`), `--mode pentest`,
+`--mode lab`, `--mode ctf` e `--mode production`. Em `bug-bounty` e `pentest` o
+`active_probing` vem habilitado por padrão; em `lab`/`ctf` exige `--active-probing`.
+`production` nunca permite probing ativo. O probing ativo usa confirmação determinística
+e só é permitido dentro do escopo já registrado no manifesto:
+- SQLi com extração de dados (versão/usuário do banco) via `verify-class <campanha> <hipótese> sqli`;
+- upload com verificação de execução e reverse shell controlado via `verify-class <campanha> <hipótese> upload` / `reverse-shell` (callback em `DANY_LSHELL_HOST`/`DANY_LSHELL_PORT`);
+- login com credenciais descobertas via `login-test` (`DANY_LOGIN_SECRET` evita expor no CLI).
+O circuit breaker pausa a campanha após N respostas 5xx consecutivas (default 5, ajustável em `init`/`set-policy`); use `reset-circuit-breaker` após confirmar que o alvo estabilizou. Não habilite probing ativo fora de contexto autorizado e nunca rode mutação em `production`.
 
 ## Recon direto
 
@@ -104,9 +115,13 @@ multi-host do escopo.
 
 ## Paralelismo da Dany
 
-Em campanhas autorizadas, a Dany coordena seis subagentes em paralelo: três `hypothesis` em faixas disjuntas (autenticação/autorização; injeção/lógica; exposição/configuração) e três `verifier`, reservados para confirmação independente e criação/execução de PoC. A Dany deduplica candidatos por causa-raiz, mantém uma fila limitada, e repõe vagas de verificação somente com candidatos únicos. Cada PoC deve ser reproduzido antes de contar o finding. Para checklist, usar `scripts/bb_activity.sh` com o texto literal do item; nunca marcar cobertura sem evidência.
+Em campanhas autorizadas, a Dany usa subagentes novos por etapa: `dany-recon` sintetiza Recon, `dany-map` faz RE-first e mapa, até três `dany-hypotheses` tratam faixas disjuntas de evidência, `dany-proof-review` revisa provas sanitizadas e `dany-report` redige o relatório. A Dany mantém escopo, chamadas ao alvo, autenticação e reprodução sob seu controle serial. Não reutilize a conversa de um subagente em outra etapa. Cada subagente grava detalhes no STATE da campanha e devolve apenas o caminho de um handoff JSON curto, validado com `scripts/dany_handoff.py`. A Dany deduplica candidatos por causa-raiz. Cada PoC deve ser reproduzido antes de contar o finding. Para checklist, usar `scripts/bb_activity.sh` com o texto literal do item; nunca marcar cobertura sem evidência.
 
-Trate cada retorno de subagente como evento: processe imediatamente a lane concluída e envie candidatos únicos aos verificadores livres enquanto as outras lanes continuam. Não espere todas as lanes para iniciar verificação. Limite a três verificadores, faça requests ao alvo serialmente e reponha uma vaga assim que um verificador encerrar.
+Trate cada handoff validado como evento: processe a lane concluída enquanto as outras continuam. Não envie respostas completas de subagentes ao contexto principal. Para cada candidato único, a Dany faz a validação autorizada, registra a observação mínima e pode solicitar revisão independente a um `dany-proof-review` novo. Faça requests ao alvo serialmente.
+
+Contrato de handoff (validado por `scripts/dany_handoff.py <campanha> <phase> [--batch N]`): arquivo `STATE/handoffs/<phase>[-<batch>].json` com exatamente `phase`, `status` (`complete|partial|blocked`), `artifacts` (≤8 caminhos `STATE/...` existentes), `counts` (≤8 inteiros ≥0), `blocker` (vazio ou código `[a-z0-9_:-]{1,80}`, obrigatório se `blocked`) e `next` (`validation|map|hypotheses|proof-review|report|done|""`). O subagente devolve apenas o caminho; se o validador retornar `invalid`, a Dany devolve o erro ao agente e pede correção, sem seguir com handoff inválido.
+
+Escala visual de severidade (saída do runtime e relatório): 🩸 CRÍTICO (RCE/reverse-shell, SQLi com leitura de dados), 🔴 ALTO (auth-bypass, BOLA/IDOR, mass-assignment, upload, SSRF, OTP replay), 🟠 MÉDIO (XSS, open-redirect, info-leak, CSRF), 🟡 BAIXO (demais). Confirmação crítica imprime `🩸🩸🩸 ALERTA CRÍTICO 🩸🩸🩸`. Ícone/emoji não altera status nem severidade registrada; nunca promova candidato a confirmado no relatório.
 
 Antes de cada lançamento concorrente, reserve IDs pelo helper
 `BB_STATE_DIR="$state_dir" python3 "$repo_root/scripts/bb_reserve_ids.py" --lane <AUTH|BL|EXP> --hypotheses <n> --candidates <n>` e passe IDs explícitos a cada agente. Nunca deixe os agentes inventarem IDs. Use caminhos absolutos ou mude explicitamente para a raiz do repositório antes de chamar scripts; confirme exit code e arquivo esperado após cada escrita.

@@ -1,0 +1,2 @@
+timestamp_utc,method,route,status,kind,note
+2026-12-27T22:32:32.802Z,GET,/,200,deliberate,gate:navigate:tab=codemode
