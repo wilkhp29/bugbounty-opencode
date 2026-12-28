@@ -18,9 +18,9 @@ class HealthTests(unittest.TestCase):
         self.conn = sqlite3.connect(self.path)
         self.addCleanup(self.conn.close)
         self.conn.executescript("""
-            CREATE TABLE session_v2(id,agent,parent_id,time_archived,time_updated);
-            INSERT INTO session_v2 VALUES ('private-id','Dany',NULL,NULL,1),
-              ('child','Dany',1,NULL,2), ('old','Dany',NULL,3,4);
+            CREATE TABLE session_v2(id,agent,parent_id,time_archived,time_updated,directory);
+            INSERT INTO session_v2 VALUES ('private-id','Dany',NULL,NULL,1,'/tmp/project'),
+              ('child','Dany',1,NULL,2,'/tmp/project'), ('old','Dany',NULL,3,4,'/tmp/project');
             CREATE TABLE session_message(session_id,seq,type,data);
         """)
 
@@ -31,7 +31,8 @@ class HealthTests(unittest.TestCase):
         self.conn.commit()
 
     def snapshot(self):
-        return health.read(self.path, lambda db: health.profile(db, 100, True))
+        return health.read(self.path, lambda db: health.profile(db, 100, True,
+                                                                  directory="/tmp/project"))
 
     def test_context_only(self):
         self.sample(75)
@@ -88,7 +89,7 @@ class HealthTests(unittest.TestCase):
         output = StringIO()
         with patch.object(health, "db", self.path), patch.object(
             Path, "home", return_value=self.path.parent
-        ), patch.object(sys, "argv", ["health", "--budget", "100", *args]), redirect_stdout(output):
+        ), patch.object(sys, "argv", ["health", "--budget", "100", "--directory", "/tmp/project", *args]), redirect_stdout(output):
             code = health.main()
         self.assertNotIn("private-", output.getvalue())
         return code, json.loads(output.getvalue())

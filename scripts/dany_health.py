@@ -68,13 +68,20 @@ def session_health(conn, sid):
     return result
 
 
-def profile(conn, budget=32000, context_only=False):
-    row = conn.execute("""SELECT id FROM session_v2
-        WHERE lower(agent)='dany' AND parent_id IS NULL AND time_archived IS NULL
-        ORDER BY time_updated DESC LIMIT 1""").fetchone()
+def profile(conn, budget=32000, context_only=False, directory=None):
+    query = """SELECT id, directory FROM session_v2
+        WHERE lower(agent)='dany' AND parent_id IS NULL AND time_archived IS NULL"""
+    params = ()
+    if directory:
+        query += " AND directory=?"
+        params = (str(Path(directory).resolve()),)
+    query += " ORDER BY time_updated DESC LIMIT 1"
+    row = conn.execute(query, params).fetchone()
     if not row:
-        return {"available": False}
-    sid = row[0]
+        return {"available": False, "reason": "no matching Dany session",
+                "directory_filter": str(Path(directory).resolve()) if directory else None}
+    sid = row["id"]
+    session_directory = row["directory"]
     context = context_summary(conn, sid, budget)
     context.update(usage(context))
     context["compactions"] = conn.execute(
@@ -83,11 +90,14 @@ def profile(conn, budget=32000, context_only=False):
     if context["latest"] is not None:
         balance = budget - context["latest"]
         context.update(remaining_tokens=max(0, balance), excess_tokens=max(0, -balance))
+    metadata = {"session_directory": session_directory,
+                "directory_filter": str(Path(directory).resolve()) if directory else None}
     if context_only:
-        return dict(available=True, context=context)
+        return dict(available=True, context=context, **metadata)
     health = session_health(conn, sid)
     try:
-        return dict(available=True, context=context, session=health, privacy_available=True,
+        return dict(available=True, context=context, session=health,
+                    privacy_available=True, **metadata,
                     **message_stats(conn, sid))
     except (sqlite3.Error, ValueError, TypeError, AttributeError):
         return dict(available=True, context=context, session=health, privacy_available=False)
@@ -144,10 +154,16 @@ def main():
     parser.add_argument("--budget", type=int, default=32000, help="Local token budget")
     parser.add_argument("--context-only", action="store_true",
                         help="Read only session metadata and token counts, skip message text and router")
+    parser.add_argument("--directory", default=str(Path.cwd()),
+                        help="Only include root Dany sessions for this exact project directory")
+    parser.add_argument("--all-directories", action="store_true",
+                        help="Do not filter sessions by directory")
     args = parser.parse_args()
     if args.budget <= 0:
         parser.error("--budget must be positive")
-    oc = read(db, lambda conn: profile(conn, args.budget, args.context_only))
+    directory = None if args.all_directories else args.directory
+    oc = read(db, lambda conn: profile(conn, args.budget, args.context_only,
+                                       directory=directory))
     gateway = ({"skipped": True} if args.context_only else
                read(Path.home()/".9router/db/data.sqlite", router))
     alerts = []
