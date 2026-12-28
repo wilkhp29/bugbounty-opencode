@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "scope_decision": "ESTRITA",
+  "scope_decision_source": "operator-recorded explicitly in STATE/SCOPE.md for Run 23",
+  "classes": [
+    {
+      "class_id": "bola_basket_item",
+      "probe_script": "scripts/probes/bola_basket_item_probe.py:run",
+      "oracle_type": "A/B owner differential + anonymous control on fresh basket item",
+      "status": "ready",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "confirmed live acceptance plus reproducibility rerun; 18 requests each; evidence STATE/evidence/run25-bola_basket_item-d4d62fd152.json; A-on-B/B-on-B/A-on-A/anon = 200/200/200/401; provisional pending independent review",
+      "challenge_ids_mapped": [
+        52
+      ]
+    },
+    {
+      "class_id": "bola_basket",
+      "probe_script": "scripts/probes/bola_basket_probe.py:run",
+      "oracle_type": "owner vs cross-account basket access",
+      "status": "ready",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "confirmed live acceptance plus reproducibility rerun; 20 requests each; evidence STATE/evidence/run25-bola_basket-a2c1cfd7fa.json; A-on-B/B-on-B/A-on-A/anon = 200/200/200/401; provisional pending independent review",
+      "challenge_ids_mapped": [
+        52
+      ]
+    },
+    {
+      "class_id": "bola_addresses",
+      "probe_script": "scripts/run12_objects.py:provision_run12_objects",
+      "oracle_type": "owner read vs cross-account/anonymous control",
+      "status": "unresolved",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "provisioning helper only; no current isolated probe runner",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "sensitive_data_api_users",
+      "probe_script": "scripts/run12_drivers.py:main",
+      "oracle_type": "minimal user-field exposure comparison",
+      "status": "unresolved",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "blocked-por-oracle: positive owner-bound response fields not captured/validated",
+      "challenge_ids_mapped": [
+        1
+      ]
+    },
+    {
+      "class_id": "zero_star_feedback",
+      "probe_script": "scripts/run17_targeted.py:main",
+      "oracle_type": "new owned rating 0 vs owned rating 1 persisted state",
+      "status": "tested-negative",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "challenge completed; no security invariant violation",
+      "challenge_ids_mapped": [
+        94
+      ]
+    },
+    {
+      "class_id": "empty_user_registration",
+      "probe_script": "scripts/run19_empty_registration.py:main",
+      "oracle_type": "empty new registration status/ID vs valid fresh control",
+      "status": "tested-negative",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "400/no ID; challenge #25 marked solved by attempt; no vulnerability",
+      "challenge_ids_mapped": [
+        25
+      ]
+    },
+    {
+      "class_id": "stored_xss_feedback",
+      "probe_script": "scripts/run19_xss.py:main",
+      "oracle_type": "owned feedback payload execution vs benign control in BrowserOracle",
+      "status": "unresolved",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "unresolved; no observed execution and rendering sink unproven",
+      "challenge_ids_mapped": [
+        18,
+        77
+      ]
+    },
+    {
+      "class_id": "business_logic_quantity",
+      "probe_script": "scripts/run18_business_logic.py:main",
+      "oracle_type": "negative vs normal owned basket item state/total",
+      "status": "unresolved",
+      "scope_requirement": "estrita",
+      "last_run_ts": "2026-12-28",
+      "last_verdict": "unresolved; POST 500, body/item ID unavailable",
+      "challenge_ids_mapped": [
+        28,
+        31,
+        52
+      ]
+    },
+    {
+      "class_id": "login_sqli",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "admin_registration",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "reset_password_test_owned",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "csrf_browser",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "clickjacking",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "multiple_likes",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": [
+        54
+      ]
+    },
+    {
+      "class_id": "jwt_forge",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": []
+    },
+    {
+      "class_id": "api_only_xss",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": [
+        2
+      ]
+    },
+    {
+      "class_id": "reflected_xss_search",
+      "probe_script": null,
+      "oracle_type": "not implemented",
+      "status": "not_implemented",
+      "scope_requirement": "estrita",
+      "last_run_ts": null,
+      "last_verdict": "not implemented; no probe dispatched",
+      "challenge_ids_mapped": [
+        66
+      ]
+    }
+  ],
+  "registry_counts": {
+    "ready": 2,
+    "unresolved": 4,
+    "tested_negative": 2,
+    "not_implemented": 9,
+    "scope_mismatch": 0
+  }
+}

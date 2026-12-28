@@ -1,0 +1,111 @@
+{
+  "actor_alias": "A",
+  "attacker_id": 84,
+  "classe": "bola",
+  "control": {
+    "diff_explicito": "A-on-B=200; B-own=200; A-own=200; anon=401",
+    "request_sanitized": {
+      "body_shape": {},
+      "headers_relevant": {},
+      "method": "GET",
+      "path": "/rest/basket/50"
+    },
+    "response_evidence": {
+      "a_own_status": 200,
+      "anonymous_denied": true,
+      "owner_status": 200,
+      "status": 401
+    }
+  },
+  "identity_proof": {
+    "campo_que_prova_identidade": "new A/B principals verified via whoami",
+    "endpoint": "/rest/user/whoami",
+    "response_sanitized": {
+      "owner_b_id": 85,
+      "status": 200,
+      "user_id": 84
+    },
+    "verified": true
+  },
+  "impacto": "read access to synthetic object created in this run only; no preexisting data",
+  "owner_id": 85,
+  "owner_marker": 50,
+  "paired_responses": {
+    "a_on_a": {
+      "status": 200
+    },
+    "a_on_b": {
+      "minimal_shape": {
+        "Products": [
+          {
+            "id": 1
+          }
+        ],
+        "UserId": 85,
+        "id": 50
+      },
+      "owner_marker": 50,
+      "status": 200
+    },
+    "anon_on_b": {
+      "status": 401
+    },
+    "b_on_b": {
+      "status": 200
+    }
+  },
+  "persisted_ns": 1798484922630614504,
+  "probe_id": "run25-bola_basket-7a4c95fb41",
+  "reproducao": "create fresh object for B and A; compare A/B/A-own/anonymous reads; request count=20",
+  "request_sanitized": {
+    "body_shape": {},
+    "headers_relevant": {},
+    "method": "GET",
+    "path": "/rest/basket/50"
+  },
+  "requested_verdict": "confirmed",
+  "response_evidence": {
+    "minimal_shape": {
+      "a_on_b_shape": {
+        "Products": [
+          {
+            "id": 1
+          }
+        ],
+        "UserId": 85,
+        "id": 50
+      },
+      "a_user_id": 84,
+      "b_user_id": 85,
+      "owner_marker": 50
+    },
+    "object_kind": "bola_basket",
+    "owner_alias": "B",
+    "paired_responses": {
+      "a_on_a": {
+        "control": "A own fresh object",
+        "status": 200
+      },
+      "a_on_b": {
+        "meaningful_canary": true,
+        "owner_marker": 50,
+        "status": 200
+      },
+      "anon_on_b": {
+        "denied": true,
+        "status": 401
+      },
+      "b_on_b": {
+        "control": "B owner",
+        "status": 200
+      }
+    },
+    "status": 200,
+    "synthetic_canary": true,
+    "test_owned": true
+  },
+  "runtime_nonce": "be29fd646ef54f9ebfa1bf8ba6b63128",
+  "surface": "/rest/basket/50",
+  "timestamp": "2026-12-28T19:08:42Z",
+  "verdict": "confirmed"
+}
