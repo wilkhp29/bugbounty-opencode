@@ -30,7 +30,7 @@ DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- 
 DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- xss-check <campaign> <artifact-id> --canary danyabc123dany
 ```
 
-Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest and bounded excerpt. The commands are experimental: `xss-check` currently reruns a page and is not equivalent to validated reflected/DOM sink confirmation; canary text appearing in HTML is not execution. Examples should use a same-origin callback canary and a benign negative control. Fuzz-template `validation: browser`, CLIENT_CONFIRMED finding transitions, complete dialog/network instrumentation, and acceptance-grade interception bypass tests remain GAPs.
+Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest, bounded excerpt and bounded request metadata. Reflected example: `dany browse <campaign> 'http://127.0.0.1:3000/search?q=<encoded-script-callback>' --canary danyabc123dany`; DOM example: `dany browse <campaign> 'http://127.0.0.1:3000/dom#<encoded-dom-callback>' --canary danyabc123dany`. A local `/cb?c=...` callback must be observed and a benign control must remain at zero. The current `xss-check` command reruns its page and is not a standalone ledger confirmation workflow. Fetch interception is pre-dispatch and blocks off-origin requests; local zero-leak/bypass evidence is recorded in `STATE/fatia7-interception.md`. `validation: browser` template/typed ledger state remains a separate GAP.
 
 ## Suíte ofensiva (`offensive/`)
 

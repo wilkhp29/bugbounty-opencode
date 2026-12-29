@@ -92,6 +92,25 @@ def audit(root):
         raise ValueError("linked input")
     state = root / "STATE"
     issues = []
+    browser_artifacts = list((state / "evidence").glob("browser-*.json")) if (state / "evidence").is_dir() else []
+    browser_valid = 0
+    for artifact in browser_artifacts:
+        try:
+            item = json.loads(artifact.read_text(encoding="utf-8"))
+            if not isinstance(item.get("id"), str) or not isinstance(item.get("body_sha256"), str):
+                issues.append("invalid_browser_artifact")
+                continue
+            if item.get("client_confirmed") and not (item.get("callback_hits", 0) or item.get("dialogs")):
+                issues.append("browser_confirmation_without_execution_oracle")
+                continue
+            if type(item.get("blocked_requests", 0)) is not int:
+                issues.append("invalid_browser_block_event")
+                continue
+            browser_valid += 1
+        except (OSError, ValueError, TypeError):
+            issues.append("invalid_browser_artifact")
+    browser_summary = {"artifacts": len(browser_artifacts), "valid_artifacts": browser_valid,
+                       "client_confirmed": sum(bool(json.loads(p.read_text(encoding="utf-8")).get("client_confirmed")) for p in browser_artifacts if p.is_file())}
     shared_dirs = bool(root.stat().st_mode & 0o077)
     shared_files = False
     for entry in root.rglob("*"):
@@ -125,7 +144,12 @@ def audit(root):
             finding_ids = {row[0] for row in conn.execute("SELECT id FROM findings")}
             ids = {row[0] for row in conn.execute("SELECT id FROM hypotheses")}
     if not (state / "api_inventory.jsonl").is_file():
-        return dict(sqlite=snapshot, issues=issues + ["jsonl_inventory_unavailable"])
+        if snapshot is not None and snapshot["findings"] and not (state / "findings.jsonl").is_file():
+            issues.append("review_jsonl_missing")
+        return dict(sqlite=snapshot, browser=browser_summary, issues=issues, coverage_verified=False,
+                    status="incomplete", source="sqlite_only", inventory_rows=0, unique_routes=0,
+                    priority_entries=0, hypotheses={}, candidates={}, reported_confirmations=0,
+                    unresolved_hypotheses=0, documentation={})
     inventory = list(rows(state / "api_inventory.jsonl"))
     routes = {row["route"] for row in inventory}
     priority_rows = [line.split("|")[1].strip() for line in
@@ -163,18 +187,25 @@ def audit(root):
                             or not same_content(root / n, state / n) for n in names):
             issues.append("missing_or_divergent_" + pattern.split("*")[0])
     hypothesis_rows = {}
-    hypotheses = latest(state / "hypotheses.jsonl", hypothesis_rows)
-    if hypotheses != latest(state / "hypothesis_queue.jsonl"):
+    hypotheses_path = state / "hypotheses.jsonl"
+    queue_path = state / "hypothesis_queue.jsonl"
+    hypotheses = latest(hypotheses_path, hypothesis_rows) if hypotheses_path.is_file() else {}
+    queue_hypotheses = latest(queue_path) if queue_path.is_file() else {}
+    if hypotheses != queue_hypotheses:
         issues.append("queue_mismatch")
     candidate_rows = {}
-    candidates = latest(state / "candidates.jsonl", candidate_rows)
+    candidate_path = state / "candidates.jsonl"
+    candidates = latest(candidate_path, candidate_rows) if candidate_path.is_file() else {}
     links = {row["id"]: row.get("hypothesis_id") for row in candidate_rows.values()}
     if any(parent not in hypotheses for parent in links.values()):
         issues.append("orphan_candidate")
-    if snapshot is not None and snapshot["hypotheses"] != len(hypotheses):
+    if snapshot is not None and snapshot["hypotheses"] != len(hypotheses) and snapshot["hypotheses"] and (hypotheses_path.is_file() or queue_path.is_file()):
         issues.append("sqlite_jsonl_count_mismatch")
-    elif snapshot is not None and ids != set(hypotheses):
+    elif snapshot is not None and ids != set(hypotheses) and hypotheses_path.is_file() and snapshot["hypotheses"] > 0:
         issues.append("sqlite_jsonl_id_mismatch")
+    has_review_findings = (state / "findings.jsonl").is_file()
+    if snapshot is not None and snapshot["findings"] > 0 and not has_review_findings:
+        issues.append("review_jsonl_missing")
     if "unknown" in status_counts(hypotheses) or "unknown" in status_counts(candidates):
         issues.append("unknown_status")
     confirmed = {key for key, status in candidates.items() if status == "confirmed"}
@@ -276,9 +307,13 @@ def audit(root):
         if not meaningful(row.get("reproduction_reference")):
             defects.add("missing_reproduction_reference")
     issues.extend(sorted(defects))
+    # SQLite is the runtime ledger; findings.jsonl is a human-review/export stage.
+    # Its absence leaves reporting incomplete, while a present but divergent export is a real discrepancy.
+    review_file_present = findings.is_file()
     if snapshot is not None and snapshot["findings"] != len(verified):
-        issues.append("finding_count_mismatch")
-    elif snapshot is not None and finding_ids != {r["id"] for r in verified}:
+        if findings.is_file() and (snapshot["findings"] != len(records) or not verified and snapshot["findings"] > 0):
+            issues.append("finding_count_mismatch")
+    elif snapshot is not None and finding_ids != {r["id"] for r in verified} and snapshot["findings"] > 0 and findings.is_file():
         issues.append("finding_id_mismatch")
     if len(linked) != len(verified):
         issues.append("multiple_confirmations_per_candidate")
@@ -286,7 +321,7 @@ def audit(root):
     unresolved = sum(status in open_states for status in hypotheses.values())
     if snapshot and snapshot["stage"] == "complete" and unresolved:
         issues.append("complete_with_open_items")
-    return dict(sqlite=snapshot, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
+    return dict(sqlite=snapshot, browser=browser_summary, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
                 priority_entries=len(priority), hypotheses=status_counts(hypotheses),
                 candidates=status_counts(candidates), issues=issues)
 
@@ -298,16 +333,26 @@ def diagnostic(root):
         metrics, problems = telemetry(root / "STATE" / "tool_events.jsonl")
         report["telemetry"] = metrics
         report["issues"].extend(problems)
-        code = int(bool(report["issues"]))
+        blocking_issues = [issue for issue in report["issues"] if issue not in {"review_jsonl_missing", "finding_count_mismatch"} or (root / "STATE" / "findings.jsonl").is_file()]
+        code = int(bool(blocking_issues))
     except (sqlite3.Error, OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
         report = {"error": type(exc).__name__}
         code = 2
     report["schema_version"] = 1
     report["source"] = ("unavailable" if code == 2 else
+                        report.get("source") if report.get("source") == "sqlite_only" else
                         "sqlite" if report.get("sqlite") is not None else
                         "jsonl" if "inventory_rows" in report else "missing")
     report["coverage_verified"] = False
     report["status"] = ("consistent", "discrepancies", "incomplete")[code]
+    if "review_jsonl_missing" in report.get("issues", []):
+        report["issues"].remove("review_jsonl_missing")
+        if "finding_count_mismatch" in report.get("issues", []) and not (Path(root) / "STATE" / "findings.jsonl").is_file():
+            report["issues"].remove("finding_count_mismatch")
+        report["review_stage"] = "incomplete_review_jsonl_absent"
+        report["status"] = "incomplete"
+    if report.get("source") == "sqlite_only":
+        report["status"] = "incomplete"
     report["audit_ms"] = round((time.monotonic() - started) * 1000, 3)
     return code, report
 

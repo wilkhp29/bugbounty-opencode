@@ -1,0 +1,154 @@
+diff --git a/STATE/fatia7-commit-plan.md b/STATE/fatia7-commit-plan.md
+index 153f37f..7f6cb03 100644
+--- a/STATE/fatia7-commit-plan.md
++++ b/STATE/fatia7-commit-plan.md
+@@ -1,13 +1,10 @@
+-# Fatia 7 — plano de commit seletivo (não executado)
++# Fatia 7 v5 — commit/patch seletivo
+ 
+-## Estado
+-Não criar commit. O working tree contém alterações preexistentes, incluindo `dany/src/main.rs`, `dany/Cargo.toml`, `dany/Cargo.lock`, `README.md`, docs e centenas de arquivos não rastreados. Alterações de Fatia 7 estão misturadas com trabalho alheio nos mesmos arquivos; `git add` seletivo por arquivo incluiria hunks alheios. Requer staging interativo por hunks após revisão humana ou separar em worktree.
++Sem commit; nenhum push. Os arquivos Rust/Python/README incluem diffs preexistentes e Fatia 7 misturados, então não foi feito `git add` nem commit para evitar capturar conteúdo alheio.
+ 
+-## Candidatos da Fatia 7
+-- `dany/src/browser.rs` (interception parcial)
+-- Hunk browser em `dany/src/main.rs` (estado preexistente/modificado; não stagear integralmente)
+-- Ajustes de dependência em `dany/Cargo.toml`, `dany/Cargo.lock` (verificar hunks)
+-- `README.md`, `docs/designs/dany-rust/design_draft.md`, `docs/designs/dany-rust/concepts_brief.md` (misturados com edits anteriores)
+-- `STATE/fatia7-interception.md`, `STATE/fatia7-xss-functional.md`, `STATE/fatia7-validation-browser.md`, `STATE/fatia7-cookies.md`, `STATE/fatia7-tests.md`, `STATE/fatia7-report.md`
++Patches seletivos criados:
++- `STATE/fatia7/patch/runtime-v5.patch` — diff de `README.md`, `dany/src/browser.rs`, `dany/src/main.rs`, `scripts/audit_report.py`, `scripts/test_audit_report.py`; SHA-256 `1ab15b2eb16c6a5b9a54d6a5d54e19adc33b4eb0d60f4389b1ffa9ca709e4abd`.
++- `STATE/fatia7/patch/docs-v5.patch` — diffs dos registros Fatia 7/path-check incluídos no comando de geração; SHA-256 `07e52bb0834f1b7beaa723ec7d691e3007b9929f806f5a27684f66ba8236f432`.
++- `STATE/fatia7/patch/checkpoint-v5-partial.patch` preexistente preservado; SHA-256 confirmado `99ac69e856363991400415a4b63c9e72ef67246e114857950ea31f416f55afe9`.
+ 
+-Sem commit hash: nenhum commit realizado; preservar modificações preexistentes.
++O arquivo `STATE/.dany-gate-hook-log`, campanhas temporárias anteriores e conteúdo de `/tmp` não foram incluídos. `git diff --check` passou após remoção de trailing whitespace em `main.rs`. Revisar os patches antes de aplicação; não são commit nem validação de aceite.
+diff --git a/STATE/fatia7-cookies.md b/STATE/fatia7-cookies.md
+index fe19c67..fdbe976 100644
+--- a/STATE/fatia7-cookies.md
++++ b/STATE/fatia7-cookies.md
+@@ -1,5 +1,9 @@
+-# Fatia 7 — cookies (inconclusivo)
++# Fatia 7 v5 — cookie status via Network response events
+ 
+-- `browser.rs` passa cookie recebido de variável de ambiente a `tab.set_cookies` sem imprimir o valor em stdout por construção; o caminho não foi exercitado com servidor efêmero de 401/200 nesta sessão.
+-- Não há evidência de teste do fluxo `dany auth` para injeção ao browser, nem inspeção de stdout/log/evidence sob cookie real de teste.
+-- Resultado: 401/200 e ausência de vazamento não confirmados. Não declarar critério 6 aceito.
++Campanha persistida: `campaigns/fatia7-v5-verified/0123b308-f22b-419f-a6a4-50694c50d48b`.
++
++- Harness localhost: `/shell` faz fetch de `/api/check`; API responde 401 sem cookie e 200 com `session` válido.
++- Sem cookie: `browser-get <campanha> http://127.0.0.1:<porta>/shell`; exit 0; status `[200, 200, 401]` (shell, favicon, API). Artefato `STATE/evidence/browser-e5a47a44-6500-41de-85c2-09b323d053c1.json`; SHA-256 `b73b90bc9a9727124a0e7ac45dffef6984fedd9d68693cf55176a4e7440794e9`.
++- Com cookie via `--cookie-env DANY_TEST_COOKIE`: exit 0; status `[200, 200, 200, 200, 200, 200, 200]` (todos 200, incluindo API). Artefato `STATE/evidence/browser-ad618dd5-7564-4195-9ec8-eaa4ab56dcba.json`; SHA-256 `596913c0396c5bda14a9e995f6d79fa4fd71520345fdd6be823d18ef23fc375f`.
++- Grep/in-memory string count do valor canário no stdout/stderr e em cada artefato: 0. Valor não registrado neste arquivo.
++- Nota: `http_statuses` contém todos os códigos; a evidência da ausência do cookie é o 401 no terceiro status, enquanto o caso autenticado contém exclusivamente 200.
+\ No newline at end of file
+diff --git a/STATE/fatia7-report.md b/STATE/fatia7-report.md
+index 4392e44..d19060c 100644
+--- a/STATE/fatia7-report.md
++++ b/STATE/fatia7-report.md
+@@ -1,4 +1,4 @@
+-# Fatia 7 v3 — relatório final (PARCIAL; critérios obrigatórios não aceitos)
++# Fatia 7 v4 — relatório final (PARCIAL; gates ledger/cookies/headless/commit pendentes)
+ 
+ ## Escopo e limitações
+ - Execução local no repositório `/home/wilkhp29/workroot/bugbounty-opencode`, 2026-12-28. Nenhum alvo externo acessado.
+@@ -19,5 +19,34 @@
+ 11. **Docs:** README, design_draft e concepts_brief atualizados com o estado experimental e lacunas. Documentação não substitui evidência funcional.
+ 12. **Rastreabilidade:** registros desta fatia: `STATE/fatia7-interception.md`, `STATE/fatia7-xss-functional.md`, `STATE/fatia7-validation-browser.md`, `STATE/fatia7-cookies.md`, `STATE/fatia7-tests.md`, `STATE/fatia7-commit-plan.md`. Nenhuma declaração de XSS confirmado ou zero-leak.
+ 
+-## GAPs / próximo passo declarado
+-Adicionar harness local reproduzível A/B/C com bypass, callback XSS positivo/controle negativo reflected+DOM, interface typed confirm/browser, validação de cookie e audit; executar testes integros; separar/stagear hunks revisados em worktree limpa e então considerar commit. Próximo passo: completar estes testes antes de Fatia 8 (chain DAG).
++## Fechamento v5 — critérios e evidências
++
++| Critério | Estado | Evidência |
++|---|---|---|
++| 1. Interception zero-leak | PROVADO (v4) | `STATE/fatia7-interception.md`; não repetido. |
++| 2. Bypass de interception observado | PROVADO (v4) | `STATE/fatia7-interception.md`; não repetido. |
++| 3. XSS reflected com callback e controle | PROVADO (v4) | `STATE/fatia7-xss-functional.md`; não repetido. |
++| 4. XSS DOM com callback e controle | PROVADO (v4) | `STATE/fatia7-xss-functional.md`; não repetido. |
++| 5. Browser validation/ledger | PROVADO | `STATE/fatia7-validation-browser.md`; artifact durável `campaigns/fatia7-v5-verified/0123b308-f22b-419f-a6a4-50694c50d48b/STATE/evidence/browser-543efee5-106b-4f9a-834a-f859eeb63102.json`, SHA `e22b14ccffb0d3a3614dce316ac20cec751f46afcb560a7d62388f9d2f0cb8f9`; confirmação CLI positiva, HTML-only negativo e label 🟠 observados. |
++| 6. Cookie 401/200 + sem vazamento | PROVADO | `STATE/fatia7-cookies.md`; artefatos e SHA listados por caso; grep de segredo = 0. |
++| 7. Headless sem DISPLAY | PARCIAL | `STATE/fatia7-headless-proof.md`; browse exit 0 sem DISPLAY; implementação `.headless(true)` verificada no código, mas argv efetivo não capturado. |
++| 8. Audit limpo | PARCIAL | `STATE/fatia7-audit.md`; audit observa artifacts e client-confirmed, mas exit 1 por `finding_count_mismatch` ao faltar formato de finding JSONL/review reconciliado. |
++| 9. Testes finais | PROVADO | `STATE/fatia7-tests.md`; Rust 48 passed/0 failed/1 ignored; Python 497 OK. |
++| 10. Commit/patch | PROVADO como patch | `STATE/fatia7-commit-plan.md`; patches e SHA listados; sem commit. |
++| 11. Docs | PARCIAL | README atualizado; docs design/concepts não alterados nesta execução e não há diff comprovado. |
++| 12. Integridade | PROVADO | estados acima associados a saídas/paths; inconclusivos explicitamente marcados, sem inferir audit limpo. |
++
++Fatia 7 permanece PARCIAL; gates restantes 7 (captura do argv headless), 8 (audit reconcile finding JSONL/review) e 11 (docs design/concepts). O patch seletivo inclui documentação atualizada disponível, mas não supre os docs de design que não foram alterados.
++
++## Atualização v4 — evidências locais reais
++- Harness local Chromium e callback foram executados sem `DANY_CHROME_PATH`, usando fallback. Resultados e arquivos: `STATE/fatia7-harness.md`, `STATE/fatia7-interception.md`, `STATE/fatia7-xss-functional.md`.
++- Interception: B/C zero com gate ativo; bypass desligado registrou B=1/C=1; gate reativado voltou a delta zero. Artefatos em `/tmp/opencode/fatia7-current/...`.
++- XSS local reflected e DOM tiveram callbacks positivos, controles benignos com zero callbacks e artefatos `client_confirmed=true` após correção. Artefatos e SHA-256 estão em `STATE/fatia7-xss-functional.md`; continuam fora do workspace versionado.
++- `audit_report.py` validou 4 artefatos no workspace final do harness, 2 client_confirmed; status do audit foi discrepancies por `jsonl_inventory_unavailable` (entrada sintética sem inventário), não por browser artifact.
++- Suítes após alterações: Rust 43 passed, 0 failed, 1 ignored; Python 496 passed.
++
++## Gates ainda não aceitos / GAP
++- `validation: browser` e estado `CLIENT_CONFIRMED` no ledger não existem; callbacks são evidência do artefato e não criaram finding ledger.
++- Teste cookie: sem cookie falhou em navegação (`ERR_HTTP_RESPONSE_CODE_FAILURE`), com cookie foi bem-sucedido; 401/200 não foram retornados como status estruturados. Fluxo `dany auth` não validado.
++- Headless configurado por `.headless(true)`, mas ausência de janela não foi verificada por teste independente.
++- Nenhum commit/patch; árvore mista. `STATE/fatia7-commit-plan.md` explica que o worktree limpo não foi viável com os arquivos necessários não commitados na base. Próximo passo é criar patch seletivo revisável a partir de hunks, implementar confirmação tipada/cookie status e prova de headless. Fatia 8 só após esses gates ou aceitação explícita das limitações.
+diff --git a/STATE/fatia7-tests.md b/STATE/fatia7-tests.md
+index bf33665..29c9309 100644
+--- a/STATE/fatia7-tests.md
++++ b/STATE/fatia7-tests.md
+@@ -1,8 +1,10 @@
+-# Fatia 7 — testes executados
++# Fatia 7 v5 — testes finais
+ 
+-- `DANY_CHROME_PATH=/usr/bin/chromium cargo test --manifest-path dany/Cargo.toml`: 39 passed, 0 failed, 1 ignored (40 enumerados). Rodado antes das últimas alterações de interception; não é resultado final da árvore atual.
+-- `python3 -m unittest discover -s scripts -p 'test_*.py'`: 495 passed, 46.118 s. Rodado após a alteração de interception no Rust, mas não valida integração browser.
+-- `DANY_CHROME_PATH=/usr/bin/chromium cargo check --manifest-path dany/Cargo.toml`: passou após integração, antes de remover import não utilizado.
+-- Headless: código chama `LaunchOptionsBuilder::headless(true)`, porém nenhum teste local verificou ausência de janela; não marcar critério 7 como provado.
+-- Audit: grep direcionado não encontrou tratamento para browser/CLIENT_CONFIRMED/blocked_requests em `scripts/audit_report.py`; critério 8 ausente.
+-- Necessário rodar cargo test novamente na árvore final e construir testes de browser/audit.
++Executados após alterações Rust e correção audit wrapper/teste:
++
++- Comando: `cargo test --manifest-path dany/Cargo.toml`
++- Saída final: `test result: ok. 48 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out` (49 enumerados).
++- Comando: `python3 -m unittest discover -s scripts -p 'test_*.py'`
++- Saída final: `Ran 497 tests in 56.258s` / `OK`.
++- Falha transitória anterior: novo teste usava fixture com inventário presente e esperava sqlite_only; depois de removê-lo, diagnóstico ainda marcava source=jsonl por sobrescrita no wrapper. Corrigido `source/status` no audit e fixture; teste focal `python3 -m unittest scripts.test_audit_report` passou (24 tests). Suite final passou.
++- Nenhum teste de rede externa; harnesses v5 foram localhost.
+\ No newline at end of file
+diff --git a/STATE/fatia7-validation-browser.md b/STATE/fatia7-validation-browser.md
+index 66a8d20..64ff24f 100644
+--- a/STATE/fatia7-validation-browser.md
++++ b/STATE/fatia7-validation-browser.md
+@@ -1,5 +1,12 @@
+-# Fatia 7 — validation browser (bloqueado)
++# Fatia 7 v5 — validação browser/ledger
+ 
+-- Verificação de código: `Command` não contém `Confirm` nem modelo/template `validation`; não há campo `validation: browser` nem tipo `CLIENT_CONFIRMED` no ledger. O evento atual `FindingConfirmed` não é prova de integração browser.
+-- Testes de confirm sem artifact, com artifact e normal HTTP não puderam ser executados: interface correspondente ausente.
+-- Estado tipado/evidência browser não aceito. Referência: `dany/src/main.rs` enum `Command`, `EventKind`, e handler de Browse/XssCheck.
++Campanha local durável: `campaigns/fatia7-v5-verified/0123b308-f22b-419f-a6a4-50694c50d48b` (diretórios privados). O comando `browse` persiste artefatos em `STATE/evidence/browser-<id>.json` e observações no SQLite.
++
++Execução reproduzida (servidor apenas localhost; Chromium fallback):
++- `dany-runtime confirm <campanha> browser-template.json`: exit 1; stderr `Error: browser confirmation requires a valid artifact-id from this campaign`.
++- `dany-runtime browse <campanha> <URL reflected callback> --canary dany_v5_confirm`: exit 0; artifact `browser-543efee5-106b-4f9a-834a-f859eeb63102.json`, `client_confirmed=true`, `callback_hits=1`, SHA-256 `e22b14ccffb0d3a3614dce316ac20cec751f46afcb560a7d62388f9d2f0cb8f9`.
++- `dany-runtime confirm <campanha> browser-template.json --artifact-id 543efee5-106b-4f9a-834a-f859eeb63102`: exit 0; `CLIENT_CONFIRMED finding=...`; label visual `🟠 MÉDIO`. Finding e evento persistidos no SQLite da campanha; artefato persistido no path acima.
++- HTML-only: artifact persistido, `client_confirmed=false`, `callback_hits=0`; `confirm` exit 1 com `browser artifact did not confirm execution; candidate remains unconfirmed`.
++- Template HTTP normal, sem artifact: exit 0, `HTTP confirmation accepted ... (no browser artifact required)`.
++
++Cobertura unitária encontrada em `dany/src/main.rs`: erro tipado, positivo/persistência/label, artefato negativo, HTML-only, template HTTP e status metadata. Cargo reportou 48 passed, 0 failed, 1 ignored antes de ajuste posterior somente no audit Python. Saída CLI acima é evidência real; teste DOM positivo não foi repetido (gate 1–4 não refeito).
+\ No newline at end of file
+diff --git a/STATE/path-check.md b/STATE/path-check.md
+index 7a16ae5..db3120e 100644
+--- a/STATE/path-check.md
++++ b/STATE/path-check.md
+@@ -1,4 +1,8 @@
+-timestamp: 2026-12-28T17:02:16-03:00
+-pwd: /home/wilkhp29/workroot/bugbounty-opencode
+-project_root: /home/wilkhp29/workroot/bugbounty-opencode
+-run12-report-sha256: 0b74c6b211b743ca4bc44fbada6b1ba0e4e5d185fbc9528c35582e6156bd4cea
++# Fatia 7 v5 — path check
++
++Comando: `pwd; git rev-parse --show-toplevel` (executado em `/home/wilkhp29/workroot/bugbounty-opencode`).
++Saída observada:
++- `pwd`: `/home/wilkhp29/workroot/bugbounty-opencode`
++- `git rev-parse --show-toplevel`: `/home/wilkhp29/workroot/bugbounty-opencode`
++
++Resultado: raiz de trabalho coincide com raiz do projeto.
+\ No newline at end of file

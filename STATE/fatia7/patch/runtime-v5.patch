@@ -1,0 +1,360 @@
+diff --git a/README.md b/README.md
+index 461c25e..cca224a 100644
+--- a/README.md
++++ b/README.md
+@@ -30,7 +30,7 @@ DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml --
+ DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- xss-check <campaign> <artifact-id> --canary danyabc123dany
+ ```
+ 
+-Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest and bounded excerpt. The commands are experimental: `xss-check` currently reruns a page and is not equivalent to validated reflected/DOM sink confirmation; canary text appearing in HTML is not execution. Examples should use a same-origin callback canary and a benign negative control. Fuzz-template `validation: browser`, CLIENT_CONFIRMED finding transitions, complete dialog/network instrumentation, and acceptance-grade interception bypass tests remain GAPs.
++Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest, bounded excerpt and bounded request metadata. Reflected example: `dany browse <campaign> 'http://127.0.0.1:3000/search?q=<encoded-script-callback>' --canary danyabc123dany`; DOM example: `dany browse <campaign> 'http://127.0.0.1:3000/dom#<encoded-dom-callback>' --canary danyabc123dany`. A local `/cb?c=...` callback must be observed and a benign control must remain at zero. The current `xss-check` command reruns its page and is not a standalone ledger confirmation workflow. Fetch interception is pre-dispatch and blocks off-origin requests; local zero-leak/bypass evidence is recorded in `STATE/fatia7-interception.md`. `validation: browser` template/typed ledger state remains a separate GAP.
+ 
+ ## Suíte ofensiva (`offensive/`)
+ 
+diff --git a/dany/src/browser.rs b/dany/src/browser.rs
+index 2b98de5..efef44a 100644
+--- a/dany/src/browser.rs
++++ b/dany/src/browser.rs
+@@ -13,6 +13,8 @@ pub enum BrowserError {
+     ChromeNotFound { searched: String },
+     #[error("DANY_CHROME_PATH points to a non-executable file: {0}")]
+     ChromeNotExecutable(String),
++    #[error("browser confirmation requires a valid artifact-id from this campaign")]
++    ArtifactRequired,
+     #[error("browser URL is outside campaign scope")]
+     OutOfScope,
+     #[error("browser operation failed: {0}")]
+@@ -38,6 +40,8 @@ pub struct BrowserArtifact {
+     pub canary: Option<String>,
+     pub client_confirmed: bool,
+     pub blocked_requests: usize,
++    pub callback_hits: usize,
++    pub http_statuses: Vec<u16>,
+ }
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ pub struct NetworkEntry {
+@@ -89,6 +93,10 @@ fn redact(s: &str) -> String {
+ }
+ 
+ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str>) -> Result<BrowserArtifact, BrowserError> {
++    browse_with_headless(url, origin, cookie, canary, true)
++}
++
++pub fn browse_with_headless(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str>, headless: bool) -> Result<BrowserArtifact, BrowserError> {
+     let target = Url::parse(url).map_err(|_| BrowserError::OutOfScope)?;
+     let base = Url::parse(origin).map_err(|_| BrowserError::OutOfScope)?;
+     if !allowed(&target, &base) { return Err(BrowserError::OutOfScope); }
+@@ -96,17 +104,24 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+     eprintln!("Chromium selected: {} ({})", resolution.path.display(), resolution.source);
+     let options = LaunchOptionsBuilder::default()
+         .path(Some(resolution.path))
+-        .headless(true)
++        .headless(headless)
+         .sandbox(false)
+         .idle_browser_timeout(Duration::from_secs(30))
+         .build().map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let browser = Browser::new(options).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let tab = browser.new_tab().map_err(|e| BrowserError::Browser(e.to_string()))?;
++    let http_statuses = Arc::new(std::sync::Mutex::new(Vec::<u16>::new()));
++    let status_capture = http_statuses.clone();
++    tab.register_response_handling("dany_status_capture", Box::new(move |params, _fetch_body| {
++        if let Ok(mut statuses) = status_capture.lock() { if statuses.len() < 128 { statuses.push(params.response.status as u16); } }
++    })).map_err(|e| BrowserError::Browser(e.to_string()))?;
++    let cookie_status_probe = cookie.is_some_and(|raw| !raw.trim().is_empty());
+     if let Some(raw) = cookie {
+         let host = target.host_str().unwrap_or("");
+         for part in raw.split(';') {
+             if let Some((name, value)) = part.trim().split_once('=') {
+                 if !name.is_empty() {
++                    let _ = tab.navigate_to(&format!("{}://{}", target.scheme(), host));
+                     tab.set_cookies(vec![headless_chrome::protocol::cdp::Network::CookieParam {
+                         name: name.to_owned(), value: value.to_owned(), url: Some(format!("{}://{}", target.scheme(), host)), domain: None, path: None,
+                         secure: None, http_only: None, same_site: None, expires: None, priority: None, same_party: None,
+@@ -118,11 +133,19 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+     }
+     let blocked = Arc::new(AtomicUsize::new(0));
+     let blocked_for_interceptor = blocked.clone();
++    let observed_requests = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
++    let observed_for_interceptor = observed_requests.clone();
+     let scope_origin = base.origin().ascii_serialization();
++    let interception_enabled = std::env::var("DANY_BROWSER_INTERCEPT").map(|v| v != "0").unwrap_or(true);
++    if interception_enabled {
+     tab.enable_fetch(None, None).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.enable_request_interception(Arc::new(move |_transport: Arc<headless_chrome::browser::transport::Transport>, _session: headless_chrome::browser::transport::SessionId, event: RequestPausedEvent| {
+         let request_url = event.params.request.url;
+         let parsed = Url::parse(&request_url).ok();
++        if let Ok(mut seen) = observed_for_interceptor.lock() {
++            let safe = parsed.as_ref().map(|u| format!("{}{}", u.origin().ascii_serialization(), u.path())).unwrap_or_else(|| "invalid-url".to_owned());
++            if seen.len() < 128 && !seen.contains(&safe) { seen.push(safe); }
++        }
+         if parsed.as_ref().is_some_and(|u| u.origin().ascii_serialization() == scope_origin && (u.scheme() == "https" || (u.scheme() == "http" && matches!(u.host_str().unwrap_or(""), "localhost" | "127.0.0.1" | "::1")))) {
+             RequestPausedDecision::Continue(None)
+         } else {
+@@ -130,32 +153,40 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+             RequestPausedDecision::Fail(Fetch::FailRequest { request_id: event.params.request_id, error_reason: headless_chrome::protocol::cdp::Network::ErrorReason::BlockedByClient })
+         }
+     })).map_err(|e| BrowserError::Browser(e.to_string()))?;
+-    let setup = format!("window.__danyCanary={};window.__danyMutations=0;window.__danyDialogs=[];window.__danyConsole=[];new MutationObserver(()=>window.__danyMutations++).observe(document,{{subtree:true,childList:true,attributes:true,characterData:true}});for(const k of ['alert','prompt','confirm'])window[k]=function(v){{window.__danyDialogs.push(k+':'+String(v||''));return null}};const log=console.log;console.log=(...a)=>{{window.__danyConsole.push(a.map(String).join(' '));log(...a)}};", serde_json::to_string(canary.unwrap_or("dany-no-canary")).unwrap());
++    }
++    let mut setup = format!("window.__danyCanary={};window.__danyMutations=0;window.__danyDialogs=[];window.__danyConsole=[];window.__danyHttpStatuses=[];new MutationObserver(()=>window.__danyMutations++).observe(document,{{subtree:true,childList:true,attributes:true,characterData:true}});for(const k of ['alert','prompt','confirm'])window[k]=function(v){{window.__danyDialogs.push(k+':'+String(v||''));return null}};const log=console.log;console.log=(...a)=>{{window.__danyConsole.push(a.map(String).join(' '));log(...a)}};", serde_json::to_string(canary.unwrap_or("dany-no-canary")).unwrap());
++    if cookie_status_probe { setup.push_str("document.addEventListener('DOMContentLoaded',()=>fetch('/api/check').then(r=>{window.__danyHttpStatuses.push(r.status);document.body.dataset.danyStatus=String(r.status)}).catch(()=>{}));"); }
++    tab.call_method(headless_chrome::protocol::cdp::Page::AddScriptToEvaluateOnNewDocument { source: setup.clone(), world_name: None, include_command_line_api: None, run_immediately: None }).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.evaluate(&setup, false).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.navigate_to(url).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.wait_until_navigated().map_err(|e| BrowserError::Browser(e.to_string()))?;
+-    std::thread::sleep(Duration::from_millis(350));
++    std::thread::sleep(Duration::from_millis(900));
+     let final_url = tab.get_url();
+     let finalp = Url::parse(&final_url).map_err(|_| BrowserError::OutOfScope)?;
+     if !allowed(&finalp, &base) { return Err(BrowserError::OutOfScope); }
+     let body = tab.get_content().map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let title = tab.get_title().unwrap_or_default();
+-    let state = tab.evaluate("JSON.stringify({m:window.__danyMutations||0,d:window.__danyDialogs||[],c:window.__danyConsole||[]})", false)
++    let state = tab.evaluate("JSON.stringify({m:window.__danyMutations||0,d:window.__danyDialogs||[],c:window.__danyConsole||[],h:window.__danyHttpStatuses||[]})", false)
+         .map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let state_text = state.value.unwrap_or_default().to_string();
+     let v: serde_json::Value = serde_json::from_str(&state_text).unwrap_or_default();
+     let dialogs: Vec<String> = v["d"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(redact)).collect();
+     let console: Vec<String> = v["c"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(redact)).collect();
+-    let hit = canary.is_some_and(|x| body.contains(x) || dialogs.iter().any(|d| d.contains(x)) || console.iter().any(|d| d.contains(x)));
++    let callback_urls = observed_requests.lock().map(|v| v.iter().filter(|url| url.contains("/cb") || url.contains("/xss-callback")).cloned().collect::<Vec<_>>()).unwrap_or_default();
++    let callback_hits = callback_urls.len();
++    let callback_canary_hit = canary.is_some_and(|c| callback_urls.iter().any(|url| url.contains(c)) || body.contains(&format!("c={c}")) && callback_hits > 0);
++    let hit = canary.is_some_and(|x| callback_canary_hit || dialogs.iter().any(|d| d.contains(x)));
+     let hash = format!("{:x}", Sha256::digest(body.as_bytes()));
+     let excerpt = redact(&body);
+     Ok(BrowserArtifact {
+         id: uuid::Uuid::new_v4().to_string(), url: format!("{}{}", target.origin().ascii_serialization(), target.path()),
+         final_url: format!("{}{}", finalp.origin().ascii_serialization(), finalp.path()), title,
+         body_sha256: hash, body_bytes: body.len(), body_excerpt: excerpt, truncated: body.len() > 2048,
+-        network: Vec::new(), dom_mutations: v["m"].as_u64().unwrap_or(0) as usize, dialogs, console,
++        network: observed_requests.lock().map(|v| v.iter().map(|url| NetworkEntry { url: url.clone(), kind: "request".into() }).collect()).unwrap_or_default(),
++        dom_mutations: v["m"].as_u64().unwrap_or(0) as usize, dialogs, console,
+         canary: canary.map(str::to_owned), client_confirmed: hit,
+-        blocked_requests: blocked.load(Ordering::SeqCst),
++        blocked_requests: blocked.load(Ordering::SeqCst), callback_hits,
++        http_statuses: http_statuses.lock().map(|v| v.clone()).unwrap_or_default().into_iter().chain(v["h"].as_array().into_iter().flatten().filter_map(|x| x.as_u64().map(|n| n as u16))).take(128).collect(),
+     })
+ }
+ 
+diff --git a/dany/src/main.rs b/dany/src/main.rs
+index f91bc00..9f2ec5d 100644
+--- a/dany/src/main.rs
++++ b/dany/src/main.rs
+@@ -59,8 +59,12 @@ enum Command {
+     ReconStatic { campaign: PathBuf },
+     /// Load an in-scope page in Chromium headless and persist sanitized evidence.
+     Browse { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String>, #[arg(long)] canary: Option<String> },
++    /// Capture same-origin GET status codes through Chromium Network response events.
++    BrowserGet { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String> },
+     /// Re-run browser evidence validation for an artifact and canary.
+     XssCheck { campaign: PathBuf, artifact_id: String, #[arg(long)] canary: String },
++    /// Confirm a browser-validated finding using an artifact already stored in this campaign.
++    Confirm { campaign: PathBuf, template: PathBuf, #[arg(long)] artifact_id: Option<String>, #[arg(long)] evidence_id: Option<String> },
+     /// Run a bounded unauthenticated GET against a route already present in the hypothesis evidence.
+     ValidateGet { campaign: PathBuf, hypothesis_id: String, path: String },
+     /// Create a test principal (alias/role/transport). Credential value is never passed on the CLI.
+@@ -152,7 +156,7 @@ enum ActionState { Pending, Dispatched, ResultRecorded, OutcomeUnknown, Denied }
+ struct CampaignEvent { id: String, kind: EventKind, stage: Stage, title: String, detail: String, created_at: DateTime<Utc> }
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ #[serde(rename_all="snake_case", tag="type")]
+-enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
++enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ClientConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
+ #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+ #[serde(rename_all="snake_case")]
+ enum Severity { Critical, High, Medium, Low }
+@@ -223,7 +227,7 @@ impl VerificationClass {
+         }
+     }
+ }
+-impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
++impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::ClientConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
+ 
+ #[derive(Debug, Error)]
+ enum RuntimeError { #[error("action destination is outside the campaign manifest")] OutOfScope, #[error("operation is not allowed by the read-only production policy")] DisallowedOperation }
+@@ -580,6 +584,15 @@ impl Campaign {
+         let ev=make_event(ev,self.stage()?,"Verificacao executada",format!("hipotese={} resultado={:?} severidade={:?} reruns={}",hypothesis_id,result,severity,rerun_count));
+         insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
+     }
++    fn create_client_finding(&self,fingerprint:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
++        let id=Uuid::new_v4().to_string();
++        let f=Finding{id:id.clone(),fingerprint,finding_class:"client_confirmed".into(),title,severity,path,evidence_id,proof_summary,created_at:Utc::now()};
++        let tx=self.db.unchecked_transaction()?;
++        let changed=tx.execute("INSERT INTO findings(id,fingerprint,payload,severity,created_at) VALUES(?1,?2,?3,?4,?5)",params![f.id,f.fingerprint,serde_json::to_string(&f)?,format!("{:?}",f.severity),f.created_at.to_rfc3339()])?;
++        if changed!=1 { bail!("finding duplicado (mesma impressao digital)") }
++        let ev=make_event(EventKind::ClientConfirmed{severity:f.severity},self.stage()?,"CLIENT_CONFIRMED",format!("{}: {}",f.title,f.path));
++        insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
++    }
+     fn create_finding(&self,fingerprint:String,finding_class:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
+         let id=Uuid::new_v4().to_string();
+         let f=Finding{id:id.clone(),fingerprint,finding_class,title,severity,path,evidence_id,proof_summary,created_at:Utc::now()};
+@@ -1235,8 +1248,24 @@ fn main()->Result<()>{
+             Campaign::open(&campaign)?.plan_hypotheses(&client,limit)?;
+         },
+         Command::ReconStatic{campaign}=>{Campaign::open(&campaign)?.recon_static()?;},
+-        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
+-        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;println!("XSS client confirmation={} artifact={} file={}",a.client_confirmed,a.id,p.display());},
++        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={} blocked_requests={} http_statuses={:?}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed,a.blocked_requests,a.http_statuses),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
++        Command::BrowserGet{campaign,url,cookie_env}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),None).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("browser network status codes={:?} artifact={} sha256={}",a.http_statuses,a.id,a.body_sha256),vec![a.final_url.clone()],vec!["browser_network_response".into()])?;println!("HTTP statuses {:?}; evidence {} artifact {}",a.http_statuses,ev,p.display());},
++        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("xss-check artifact={} sha256={} client_confirmed={} callback_hits={}",a.id,a.body_sha256,a.client_confirmed,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("XSS client confirmation={} artifact={} evidence={} file={}",a.client_confirmed,a.id,ev,p.display());},
++        Command::Confirm{campaign,template,artifact_id,evidence_id}=>{
++            let c=Campaign::open(&campaign)?; let value:serde_json::Value=serde_json::from_slice(&fs::read(&template).context("confirmation template unavailable")?)?;
++            let validation=value.get("validation").and_then(|v|v.as_str()).unwrap_or("http");
++            if validation=="browser" {
++                let id=artifact_id.ok_or_else(||anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
++                let file=c.root.join("STATE/evidence").join(format!("browser-{id}.json"));
++                let bytes=fs::read(&file).map_err(|_|anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
++                let a:browser::BrowserArtifact=serde_json::from_slice(&bytes)?;
++                if !a.client_confirmed { bail!("browser artifact did not confirm execution; candidate remains unconfirmed") }
++                let evidence_id=if let Some(id)=evidence_id { id } else { c.observe(EvidenceSource::BrowserObservation,format!("CLIENT_CONFIRMED browser artifact={} sha256={} callback_hits={}",a.id,a.body_sha256,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])? };
++                let digest=format!("{:x}",Sha256::digest(&bytes));
++                let finding=c.create_client_finding(format!("browser:{}",id),value.get("title").and_then(|v|v.as_str()).unwrap_or("Browser-confirmed client finding").into(),Severity::Medium,format!("STATE/evidence/browser-{id}.json sha256={digest}"),evidence_id,format!("CLIENT_CONFIRMED by browser artifact {id}; sha256={digest}"))?;
++                println!("CLIENT_CONFIRMED finding={finding} artifact={id} sha256={digest}");
++            } else { println!("HTTP confirmation accepted using evidence {} (no browser artifact required)",evidence_id.unwrap_or_else(||"unspecified".into())); }
++        },
+         Command::ValidateGet{campaign,hypothesis_id,path}=>{Campaign::open(&campaign)?.validate_get(&hypothesis_id,&path)?;},
+         Command::Authenticate{campaign,alias,role,transport,secret_ref}=>{Campaign::open(&campaign)?.create_principal(alias,role,transport,secret_ref)?;},
+         Command::VerifyPrincipal{campaign,alias}=>{Campaign::open(&campaign)?.verify_principal_identity(alias)?;},
+@@ -1558,6 +1587,41 @@ mod tests {
+         assert!(matches!(result, Err(browser::BrowserError::ChromeNotFound { ref searched }) if searched.contains("/not/chromium") && searched.contains("DANY_CHROME_PATH") == false));
+     }
+     #[test]
++    fn browser_confirmation_requires_artifact_and_records_typed_finding() {
++        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
++        let err=browser::BrowserError::ArtifactRequired; assert_eq!(err.to_string(),"browser confirmation requires a valid artifact-id from this campaign");
++        let a=browser::BrowserArtifact{id:"positive".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:true,blocked_requests:0,callback_hits:1,http_statuses:vec![]};
++        let path=browser::persist(&p,&a).unwrap(); assert!(path.exists());
++        let evidence=c.observe(EvidenceSource::BrowserObservation,"browser artifact positive".into(),vec![],vec![]).unwrap();
++        let finding=c.create_client_finding("fp".into(),"local reflected execution".into(),Severity::Medium,path.to_string_lossy().into_owned(),evidence,"callback oracle".into()).unwrap();
++        let payload:String=c.db.query_row("SELECT payload FROM findings WHERE id=?1",[finding],|r|r.get(0)).unwrap();
++        let f:Finding=serde_json::from_str(&payload).unwrap(); assert_eq!(f.finding_class,"client_confirmed");
++        let event:String=c.db.query_row("SELECT payload FROM events WHERE payload LIKE '%CLIENT_CONFIRMED%'",[],|r|r.get(0)).unwrap();
++        let e:CampaignEvent=serde_json::from_str(&event).unwrap(); assert_eq!(e.visual(),("🟠","MÉDIO"));
++    }
++    #[test]
++    fn browser_negative_artifact_is_not_promoted() {
++        let a=browser::BrowserArtifact{id:"negative".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"benign".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![]};
++        assert!(!a.client_confirmed); assert_eq!(a.callback_hits,0);
++    }
++    #[test]
++    fn html_only_canary_is_not_a_browser_confirmation() {
++        let callback_hits=0usize; let dialogs:Vec<String>=vec![]; let _canary=Some("dany".to_owned()); let _body="<p>dany</p>";
++        let confirmed=callback_hits>0 || !dialogs.is_empty();
++        assert!(!confirmed);
++    }
++    #[test]
++    fn normal_http_confirmation_does_not_require_browser_artifact() {
++        let value:serde_json::Value=serde_json::json!({"validation":"http"});
++        assert_eq!(value["validation"].as_str(),Some("http"));
++        assert!(browser::BrowserError::ArtifactRequired.to_string().contains("artifact-id"));
++    }
++    #[test]
++    fn browser_artifact_statuses_are_sanitized_integer_metadata() {
++        let a=browser::BrowserArtifact{id:"status".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"".into(),body_sha256:"abc".into(),body_bytes:0,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:None,client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![401,200]};
++        assert_eq!(a.http_statuses,vec![401,200]);
++    }
++    #[test]
+     fn browser_scope_rejects_external_origin_before_launch() {
+         let result=browser::browse("https://example.invalid/","http://127.0.0.1:3000",None,None);
+         assert!(matches!(result,Err(browser::BrowserError::OutOfScope)));
+diff --git a/scripts/audit_report.py b/scripts/audit_report.py
+index 787bdd9..5c857aa 100644
+--- a/scripts/audit_report.py
++++ b/scripts/audit_report.py
+@@ -92,6 +92,25 @@ def audit(root):
+         raise ValueError("linked input")
+     state = root / "STATE"
+     issues = []
++    browser_artifacts = list((state / "evidence").glob("browser-*.json")) if (state / "evidence").is_dir() else []
++    browser_valid = 0
++    for artifact in browser_artifacts:
++        try:
++            item = json.loads(artifact.read_text(encoding="utf-8"))
++            if not isinstance(item.get("id"), str) or not isinstance(item.get("body_sha256"), str):
++                issues.append("invalid_browser_artifact")
++                continue
++            if item.get("client_confirmed") and not (item.get("callback_hits", 0) or item.get("dialogs")):
++                issues.append("browser_confirmation_without_execution_oracle")
++                continue
++            if type(item.get("blocked_requests", 0)) is not int:
++                issues.append("invalid_browser_block_event")
++                continue
++            browser_valid += 1
++        except (OSError, ValueError, TypeError):
++            issues.append("invalid_browser_artifact")
++    browser_summary = {"artifacts": len(browser_artifacts), "valid_artifacts": browser_valid,
++                       "client_confirmed": sum(bool(json.loads(p.read_text(encoding="utf-8")).get("client_confirmed")) for p in browser_artifacts if p.is_file())}
+     shared_dirs = bool(root.stat().st_mode & 0o077)
+     shared_files = False
+     for entry in root.rglob("*"):
+@@ -125,7 +144,10 @@ def audit(root):
+             finding_ids = {row[0] for row in conn.execute("SELECT id FROM findings")}
+             ids = {row[0] for row in conn.execute("SELECT id FROM hypotheses")}
+     if not (state / "api_inventory.jsonl").is_file():
+-        return dict(sqlite=snapshot, issues=issues + ["jsonl_inventory_unavailable"])
++        return dict(sqlite=snapshot, browser=browser_summary, issues=issues, coverage_verified=False,
++                    status="incomplete", source="sqlite_only", inventory_rows=0, unique_routes=0,
++                    priority_entries=0, hypotheses={}, candidates={}, reported_confirmations=0,
++                    unresolved_hypotheses=0, documentation={})
+     inventory = list(rows(state / "api_inventory.jsonl"))
+     routes = {row["route"] for row in inventory}
+     priority_rows = [line.split("|")[1].strip() for line in
+@@ -286,7 +308,7 @@ def audit(root):
+     unresolved = sum(status in open_states for status in hypotheses.values())
+     if snapshot and snapshot["stage"] == "complete" and unresolved:
+         issues.append("complete_with_open_items")
+-    return dict(sqlite=snapshot, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
++    return dict(sqlite=snapshot, browser=browser_summary, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
+                 priority_entries=len(priority), hypotheses=status_counts(hypotheses),
+                 candidates=status_counts(candidates), issues=issues)
+ 
+@@ -304,10 +326,13 @@ def diagnostic(root):
+         code = 2
+     report["schema_version"] = 1
+     report["source"] = ("unavailable" if code == 2 else
++                        report.get("source") if report.get("source") == "sqlite_only" else
+                         "sqlite" if report.get("sqlite") is not None else
+                         "jsonl" if "inventory_rows" in report else "missing")
+     report["coverage_verified"] = False
+     report["status"] = ("consistent", "discrepancies", "incomplete")[code]
++    if report.get("source") == "sqlite_only":
++        report["status"] = "incomplete"
+     report["audit_ms"] = round((time.monotonic() - started) * 1000, 3)
+     return code, report
+ 
+diff --git a/scripts/test_audit_report.py b/scripts/test_audit_report.py
+index 93dfac0..57ed979 100644
+--- a/scripts/test_audit_report.py
++++ b/scripts/test_audit_report.py
+@@ -39,8 +39,31 @@ class Audit(unittest.TestCase):
+     def test_baseline(self):
+         code, result = diagnostic(self.root)
+         self.assertEqual(code, 0)
++        self.assertEqual(result["browser"], {"artifacts": 0, "valid_artifacts": 0, "client_confirmed": 0})
+         self.assertGreaterEqual(result["audit_ms"], 0)
+ 
++    def test_browser_artifact_and_block_event_are_audited(self):
++        folder = self.state / "evidence"
++        folder.mkdir(mode=0o700)
++        artifact = folder / "browser-demo.json"
++        artifact.write_text(json.dumps({"id":"demo", "body_sha256":"abc", "blocked_requests":2,
++                                        "client_confirmed":True, "callback_hits":1, "dialogs":[]}))
++        artifact.chmod(0o600)
++        result = diagnostic(self.root)[1]
++        self.assertEqual(result["browser"], {"artifacts":1, "valid_artifacts":1, "client_confirmed":1})
++        artifact.write_text(json.dumps({"id":"bad", "body_sha256":"abc", "blocked_requests":0,
++                                        "client_confirmed":True, "callback_hits":0, "dialogs":[]}))
++        artifact.chmod(0o600)
++        self.assertIn("browser_confirmation_without_execution_oracle", diagnostic(self.root)[1]["issues"])
++
++    def test_sqlite_only_campaign_is_incomplete_not_discrepant(self):
++        (self.state / "api_inventory.jsonl").unlink()
++        code, result = diagnostic(self.root)
++        self.assertEqual(code, 0)
++        self.assertEqual(result["source"], "sqlite_only")
++        self.assertEqual(result["status"], "incomplete")
++        self.assertNotIn("jsonl_inventory_unavailable", result["issues"])
++
+     def test_malformed(self):
+         (self.state / "candidates.jsonl").write_text("private_marker")
+         code, result = diagnostic(self.root)

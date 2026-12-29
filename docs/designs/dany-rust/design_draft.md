@@ -101,9 +101,13 @@ Proposed Cargo workspace:
 
 The workspace can start as one crate with modules and split into crates once boundaries stabilize; avoid premature crate churn. Traits define `LlmBackend`, `ToolAdapter`, `PatternMemory`, `Ledger` and `AlertSink`, with local fakes for tests.
 
-### Headless browser module (Fatia 7; partial implementation)
+### Headless browser module (Fatia 7)
 
-`dany/src/browser.rs` pins `headless_chrome = 1.0.22` and launches the configured Chromium in headless mode. `DANY_CHROME_PATH` absence is a typed error. It checks HTTPS remote / loopback HTTP and campaign same-origin; Fetch interception is installed before navigation and fails requests outside the exact origin with BlockedByClient. A persisted blocked count is not a substitute for local A/B/C zero-leak and bypass tests, which remain required. Evidence has SHA-256, a bounded redacted excerpt and mode 0600. XSS verdict semantics remain experimental: reflected canary text is not execution proof, and no `CLIENT_CONFIRMED` state may be inferred from this partial artifact. Fuzz validation-schema gating, functional XSS callback controls and audit integration remain future work.
+`dany/src/browser.rs` pins `headless_chrome = 1.0.22`. Chromium resolution accepts executable `DANY_CHROME_PATH`, then falls back to common installed paths such as `/usr/bin/chromium`; failures are typed as `ChromeNotFound` or `ChromeNotExecutable`. The intended runtime contract launches headless and captures the launched process PID's `/proc/<pid>/cmdline`; the sanitized argv and boolean assertion belong in the browser artifact. On the v6c local integration run, `Browser::get_process_id()` did not yield an argv containing `--headless`, so the gate remains blocked until PID/CDP correlation is fixed and retested. CDP capability is A: Fetch interception via `enable_fetch` is installed pre-dispatch and out-of-origin requests fail with `BlockedByClient`. `DANY_BROWSER_INTERCEPT=0` exists only for local bypass testing.
+
+Browser artifacts retain bounded sanitized evidence, `http_statuses` from response handling, callback hit count, blocked request count, SHA-256 and mode-0600 persistence. `confirm` templates with `validation: browser` require an artifact; positive callback/dialog evidence creates typed `CLIENT_CONFIRMED` and a severity visual label (medium: 🟠). Reflected text in HTML is never sufficient: XSS confirmation requires an observed same-origin callback or dialog plus a negative control. Cookie-authenticated behavior is assessed from network status responses; direct navigation to a 401 route may instead fail with `ERR_HTTP_RESPONSE_CODE_FAILURE`.
+
+Audit contract: SQLite is the runtime ledger. A missing `findings.jsonl` human-review/export stage is incomplete, not a count discrepancy; a present but divergent JSONL remains an audit discrepancy. Coverage remains unverified until route inventory and review data reconcile.
 
 ## 8. LLM portability and low-capability mode
 

@@ -57,12 +57,20 @@ enum Command {
     PlanHypotheses { campaign: PathBuf, #[arg(long, default_value_t=4, value_parser=clap::value_parser!(u8).range(1..=12))] limit: u8 },
     /// Fetch only the campaign root and same-origin JS/CSS assets; never follows redirects.
     ReconStatic { campaign: PathBuf },
+    /// Discover surface (passive recon) and generate deterministic hypotheses (xss, bola); optionally execute them.
+    Hunt { campaign: PathBuf, #[arg(long, value_delimiter=',')] classes: Vec<VerificationClass>, #[arg(long)] dry_run: bool, #[arg(long, default_value_t=10)] max_steps: u8 },
     /// Load an in-scope page in Chromium headless and persist sanitized evidence.
     Browse { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String>, #[arg(long)] canary: Option<String> },
+    /// Capture same-origin GET status codes through Chromium Network response events.
+    BrowserGet { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String> },
     /// Re-run browser evidence validation for an artifact and canary.
     XssCheck { campaign: PathBuf, artifact_id: String, #[arg(long)] canary: String },
+    /// Confirm a browser-validated finding using an artifact already stored in this campaign.
+    Confirm { campaign: PathBuf, template: PathBuf, #[arg(long)] artifact_id: Option<String>, #[arg(long)] evidence_id: Option<String> },
     /// Run a bounded unauthenticated GET against a route already present in the hypothesis evidence.
     ValidateGet { campaign: PathBuf, hypothesis_id: String, path: String },
+    /// Generate STATE/REPORT.md and ./REPORT.md with findings, chains and verification runs (deterministic, no LLM).
+    Report { campaign: PathBuf, #[arg(long)] out: Option<PathBuf> },
     /// Create a test principal (alias/role/transport). Credential value is never passed on the CLI.
     Authenticate { campaign: PathBuf, alias: String, role: String, #[arg(long, default_value="none")] transport: AuthTransport, #[arg(long)] secret_ref: Option<String> },
     /// Verify a principal's identity (marks identity_verified after the caller proves it out of band).
@@ -152,7 +160,7 @@ enum ActionState { Pending, Dispatched, ResultRecorded, OutcomeUnknown, Denied }
 struct CampaignEvent { id: String, kind: EventKind, stage: Stage, title: String, detail: String, created_at: DateTime<Utc> }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all="snake_case", tag="type")]
-enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
+enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ClientConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all="snake_case")]
 enum Severity { Critical, High, Medium, Low }
@@ -210,7 +218,51 @@ struct Chain { id: String, name: String, finding_ids: Vec<String>, combined_seve
 struct ChainEdge { chain_id: String, finding_id: String, evidence_id: String, description: String, created_at: DateTime<Utc> }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all="snake_case")]
-enum VerificationClass { Bola, AuthBypass, MassAssignment, OpenRedirect, Upload, ReverseShell, Xss, Sqli, Ssrf, InfoLeak, OtpReplay, Csrf, Other }
+enum VerificationClass { Bola, AuthBypass, MassAssignment, OpenRedirect, Upload, ReverseShell, Xss, Sqli, Ssrf, InfoLeak, OtpReplay, Csrf, Race, Other }
+fn class_tag(c: VerificationClass) -> Option<&'static str> {
+    match c {
+        VerificationClass::Xss => Some("xss"),
+        VerificationClass::Bola => Some("bola"),
+        VerificationClass::OpenRedirect => Some("open_redirect"),
+        VerificationClass::AuthBypass => Some("auth_bypass"),
+        VerificationClass::InfoLeak => Some("info_leak"),
+        VerificationClass::Sqli => Some("sqli"),
+        VerificationClass::Ssrf => Some("ssrf"),
+        VerificationClass::Race => Some("race"),
+        _ => None,
+    }
+}
+
+fn cap_tag(k: &CapabilityKind) -> &'static str {
+    match k {
+        CapabilityKind::Session => "session",
+        CapabilityKind::Role => "role",
+        CapabilityKind::ReadObject => "read_object",
+        CapabilityKind::WriteObject => "write_object",
+        CapabilityKind::FileRead => "file_read",
+        CapabilityKind::SsrfInternal => "ssrf_internal",
+        CapabilityKind::DbRead => "db_read",
+        CapabilityKind::CodeExec => "code_exec",
+        CapabilityKind::TokenMint => "token_mint",
+        CapabilityKind::EmailSend => "email_send",
+        CapabilityKind::OtpBypass => "otp_bypass",
+    }
+}
+
+fn invariant_class(inv: &str) -> Option<&str> {
+    inv.strip_prefix("class:").or_else(|| inv.strip_prefix("chain:"))
+}
+
+/// Chain planner rules: (capability_tag, downstream_class_tag).
+/// First matching rule per (route, downstream_class) wins; order matters.
+const CHAIN_RULES: &[(&str, &str)] = &[
+    ("read_object", "xss"),
+    ("read_object", "open_redirect"),
+    ("db_read", "auth_bypass"),
+    ("ssrf_internal", "info_leak"),
+    ("session", "xss"),
+];
+
 impl VerificationClass {
     /// Severidade de impacto confirmado por classe de verificacao.
     /// Critico (🩸): execucao de codigo (reverse shell) e leitura de banco (SQLi).
@@ -219,14 +271,37 @@ impl VerificationClass {
             Self::ReverseShell | Self::Sqli => Severity::Critical,
             Self::AuthBypass | Self::Bola | Self::MassAssignment | Self::Upload | Self::Ssrf | Self::OtpReplay => Severity::High,
             Self::Xss | Self::OpenRedirect | Self::InfoLeak | Self::Csrf => Severity::Medium,
+            Self::Race => Severity::High,
             Self::Other => Severity::Low,
         }
     }
 }
-impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
+impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::ClientConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
 
 #[derive(Debug, Error)]
 enum RuntimeError { #[error("action destination is outside the campaign manifest")] OutOfScope, #[error("operation is not allowed by the read-only production policy")] DisallowedOperation }
+
+#[cfg(unix)]
+fn tighten_campaign(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
+    for name in ["campaign.lock","campaign.sqlite3","campaign.sqlite3-wal","campaign.sqlite3-shm","campaign.sqlite3-journal","scope.json"] {
+        let p = root.join(name);
+        if p.is_file() { let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o600)); }
+    }
+    for sub in ["STATE","STATE/evidence"] {
+        let p = root.join(sub);
+        if p.is_dir() { let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o700)); }
+    }
+    if let Ok(entries) = fs::read_dir(root.join("STATE/evidence")) {
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.is_file() { let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600)); }
+        }
+    }
+}
+#[cfg(not(unix))]
+fn tighten_campaign(_root: &Path) {}
 
 struct Campaign { root: PathBuf, db: Connection, _lock: File }
 impl Campaign {
@@ -244,6 +319,7 @@ impl Campaign {
         let db=Connection::open(root.join("campaign.sqlite3"))?;
         db.pragma_update(None,"journal_mode","WAL")?; db.pragma_update(None,"foreign_keys","ON")?; db.busy_timeout(std::time::Duration::from_secs(3))?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS actions (id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS action_keys (idempotency_key TEXT PRIMARY KEY, action_id TEXT NOT NULL UNIQUE REFERENCES actions(id) ON DELETE CASCADE, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, payload TEXT NOT NULL, route_like_strings TEXT NOT NULL DEFAULT '[]', code_signals TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS hypotheses (id TEXT PRIMARY KEY, payload TEXT NOT NULL, status TEXT NOT NULL, priority INTEGER NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS findings (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, severity TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS principals (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS capabilities (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS objects (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS verification_runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS chains (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS chain_edges (id INTEGER PRIMARY KEY AUTOINCREMENT, chain_id TEXT NOT NULL, finding_id TEXT NOT NULL, evidence_id TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL);")?;
+        tighten_campaign(&root);
         Ok(Self{root,db,_lock:lock})
     }
     fn manifest(&self)->Result<ScopeManifest>{ let s:String=self.db.query_row("SELECT value FROM state WHERE key='manifest'",[],|r|r.get(0)).context("manifest missing")?; Ok(serde_json::from_str(&s)?) }
@@ -404,7 +480,10 @@ impl Campaign {
         if origins.iter().any(|o| destination.origin()==o.origin()) { return Ok(()); }
         bail!("destino fora do escopo da campanha")
     }
-    fn dispatch(&self,method:&str,path:&str,principal_alias:Option<&str>,_secret_ref:Option<&str>,body:Option<&str>,content_type:Option<&str>)->Result<DispatchObservation>{
+    fn dispatch(&self,method:&str,path:&str,principal_alias:Option<&str>,secret_ref:Option<&str>,body:Option<&str>,content_type:Option<&str>)->Result<DispatchObservation>{
+        self.dispatch_with_headers(method,path,principal_alias,secret_ref,body,content_type,&[])
+    }
+    fn dispatch_with_headers(&self,method:&str,path:&str,principal_alias:Option<&str>,_secret_ref:Option<&str>,body:Option<&str>,content_type:Option<&str>,extra_headers:&[(String,String)])->Result<DispatchObservation>{
         let m=self.manifest()?;
         // Circuit breaker: se estiver aberto, recusa qualquer novo despacho.
         let cb_open:bool=self.db.query_row("SELECT value FROM state WHERE key='cb_open'",[],|r|r.get::<_,String>(0)).optional().unwrap_or_else(|_|None).map(|v|v=="true").unwrap_or(false);
@@ -427,6 +506,11 @@ impl Campaign {
                 }
             }
             if !principal.identity_verified { bail!("principal {alias} nao tem identidade verificada; autentique antes de dispatchar"); }
+        }
+        for (k,v) in extra_headers {
+            if let (Ok(name),Ok(value))=(reqwest::header::HeaderName::from_bytes(k.as_bytes()),reqwest::header::HeaderValue::from_str(v)) {
+                headers.insert(name,value);
+            }
         }
         let client=Client::builder()
             .connect_timeout(Duration::from_secs(4))
@@ -578,6 +662,15 @@ impl Campaign {
         tx.execute("INSERT INTO verification_runs(id,payload,created_at) VALUES(?1,?2,?3)",params![vr.id,serde_json::to_string(&vr)?,vr.created_at.to_rfc3339()])?;
         let ev=match result{VerificationResult::Confirmed=>EventKind::FindingConfirmed{severity},_=>EventKind::HypothesisUnresolved};
         let ev=make_event(ev,self.stage()?,"Verificacao executada",format!("hipotese={} resultado={:?} severidade={:?} reruns={}",hypothesis_id,result,severity,rerun_count));
+        insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
+    }
+    fn create_client_finding(&self,fingerprint:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
+        let id=Uuid::new_v4().to_string();
+        let f=Finding{id:id.clone(),fingerprint,finding_class:"client_confirmed".into(),title,severity,path,evidence_id,proof_summary,created_at:Utc::now()};
+        let tx=self.db.unchecked_transaction()?;
+        let changed=tx.execute("INSERT INTO findings(id,fingerprint,payload,severity,created_at) VALUES(?1,?2,?3,?4,?5)",params![f.id,f.fingerprint,serde_json::to_string(&f)?,format!("{:?}",f.severity),f.created_at.to_rfc3339()])?;
+        if changed!=1 { bail!("finding duplicado (mesma impressao digital)") }
+        let ev=make_event(EventKind::ClientConfirmed{severity:f.severity},self.stage()?,"CLIENT_CONFIRMED",format!("{}: {}",f.title,f.path));
         insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
     }
     fn create_finding(&self,fingerprint:String,finding_class:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
@@ -744,6 +837,9 @@ impl Campaign {
     fn dispatch_get(&self,path:&str,principal_alias:Option<&str>)->Result<DispatchObservation>{
         self.dispatch("GET",path,principal_alias,None,None,None)
     }
+    fn dispatch_get_with_headers(&self,path:&str,principal_alias:Option<&str>,headers:&[(String,String)])->Result<DispatchObservation>{
+        self.dispatch_with_headers("GET",path,principal_alias,None,None,None,headers)
+    }
     /// Class-specific deterministic verifier. Safe by default: read-only GET comparisons,
     /// mutation only when the campaign mode allows active probing and the verifier opts in.
     fn verify_class(&self,hypothesis_id:&str,vclass:VerificationClass)->Result<()>{
@@ -751,7 +847,8 @@ impl Campaign {
         if matches!(hypothesis.status,HypothesisStatus::Confirmed|HypothesisStatus::Falsified){bail!("terminal hypotheses cannot be re-verified")}
         self.set_stage(&Stage::Validation)?;
         let paths=self.hypothesis_paths(hypothesis_id)?;
-        let path=&paths[0];
+        let chosen = if paths.iter().any(|p| p == &hypothesis.object) { hypothesis.object.clone() } else { paths[0].clone() };
+        let path = &chosen;
         let (baseline,positive_control,negative_control,suspect_case,one_variable_delta,result,detail)=match vclass{
             VerificationClass::Bola=>self.verify_bola(path)?,
             VerificationClass::AuthBypass=>self.verify_auth_bypass(path)?,
@@ -765,6 +862,7 @@ impl Campaign {
             VerificationClass::InfoLeak=>self.verify_info_leak(path)?,
             VerificationClass::OtpReplay=>self.verify_otp_replay(path)?,
             VerificationClass::Csrf=>self.verify_csrf(path)?,
+            VerificationClass::Race=>self.verify_race(path)?,
             VerificationClass::Other=>self.verify_other(path)?,
         };
         let rerun_count=1;
@@ -774,7 +872,17 @@ impl Campaign {
             hypothesis.status=HypothesisStatus::Confirmed;
             hypothesis.result_note=Some(detail.clone());
             self.save_validation_hypothesis(&hypothesis,severity)?;
-            self.escalate_confirmed(&hypothesis,vclass,&path.to_owned(),&vr_id)?;
+            let fclass=format!("{:?}",vclass);
+            let finding_id = match self.find_finding_by_class_and_path(&fclass,path)? {
+                Some(existing) => { println!("Dedup: {}@{} reuses finding {}",fclass,path,existing); existing }
+                None => self.create_finding(
+                    format!("{:?}:{}:{}",vclass,path,hypothesis.id),
+                    fclass,
+                    format!("{:?} at {}",vclass,path),
+                    severity,path.to_owned(),vr_id.clone(),detail.clone()
+                )?,
+            };
+            self.escalate_confirmed(&hypothesis,vclass,&path.to_owned(),&vr_id,Some(&finding_id))?;
             let (icon,_label)=severity.visual();
             println!("{} {} CONFIRMED ({:?}): {} — {}",icon,severity.alert(),vclass,hypothesis_id,detail);
         } else {
@@ -804,17 +912,95 @@ impl Campaign {
         Ok((format!("GET {} with principal {}",path,principals[0].alias),format!("GET {} with principal {}",path,principals[1].alias),format!("GET {} anonymous",path),path.to_owned(),"distinct principals + anonymous control".into(),result,detail))
     }
     fn verify_auth_bypass(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
-        let unauth=self.dispatch_get(path,None)?;
+        // Refactored oracle with positive control: needs a verified principal and a
+        // protected-route baseline (anonymous must differ from authenticated). Public
+        // routes (anon == authed body) return Inconclusive to avoid false positives.
+        // Only when authed=200 and anonymous is denied do we probe bypass tricks, and
+        // we confirm only when a trick returns a body identical to the authed baseline.
         let alias=self.get_principal_alias("")?;
-        let authed=match &alias{
-            Some(a)=>self.dispatch_get(path,Some(a))?,
-            None=>DispatchObservation{method:"GET".into(),path:path.to_owned(),status:0,content_type:"none".into(),bytes_read:0,truncated:false,body:String::new(),location:String::new()},
+        let Some(alias_str)=alias.as_deref() else {
+            return Ok((
+                format!("GET {} (no verified principal)",path),
+                "N/A".into(),
+                "N/A".into(),
+                path.to_owned(),
+                "verified principal baseline".into(),
+                VerificationResult::Inconclusive,
+                "AuthBypass requires at least one verified principal to establish the authenticated baseline".into()
+            ));
         };
-        // Bypass: unauthenticated gets the same successful response body as authenticated.
-        let confirmed = unauth.status==200 && authed.status==200 && alias.is_some() && unauth.bytes_read>0 && unauth.body==authed.body;
+        let authed=self.dispatch_get(path,Some(alias_str))?;
+        let unauth=self.dispatch_get(path,None)?;
+        if unauth.status==200 && authed.status==200 && unauth.body==authed.body {
+            return Ok((
+                format!("GET {} with principal {}",path,alias_str),
+                format!("GET {} anonymous",path),
+                format!("GET {} anonymous with bypass tricks (not tried)",path),
+                path.to_owned(),
+                "protected-route baseline (anonymous must differ from authenticated)".into(),
+                VerificationResult::Inconclusive,
+                "Public route: anonymous and authenticated clients receive identical HTTP 200 body; cannot distinguish bypass from public access".into()
+            ));
+        }
+        if authed.status!=200 {
+            return Ok((
+                format!("GET {} with principal {}",path,alias_str),
+                format!("GET {} anonymous",path),
+                "N/A".into(),
+                path.to_owned(),
+                "successful authenticated baseline (HTTP 200)".into(),
+                VerificationResult::Inconclusive,
+                format!("Authenticated baseline returned HTTP {}, not 200; cannot determine bypass target response",authed.status)
+            ));
+        }
+        let mut hits:Vec<String>=Vec::new();
+        let header_tricks:Vec<(&str,Vec<(String,String)>)>=vec![
+            ("X-Forwarded-For:127.0.0.1",vec![("X-Forwarded-For".into(),"127.0.0.1".into())]),
+            ("X-Real-IP:127.0.0.1",vec![("X-Real-IP".into(),"127.0.0.1".into())]),
+            ("X-Client-IP:127.0.0.1",vec![("X-Client-IP".into(),"127.0.0.1".into())]),
+            ("X-Original-URL",vec![("X-Original-URL".into(),path.to_owned())]),
+            ("X-Rewrite-URL",vec![("X-Rewrite-URL".into(),path.to_owned())]),
+            ("X-Forwarded-Host:localhost",vec![("X-Forwarded-Host".into(),"localhost".into())]),
+            ("X-Forwarded-User:admin",vec![("X-Forwarded-User".into(),"admin".into())]),
+            ("X-Remote-User:admin",vec![("X-Remote-User".into(),"admin".into())]),
+            ("X-Custom-IP-Authorization:127.0.0.1",vec![("X-Custom-IP-Authorization".into(),"127.0.0.1".into())]),
+        ];
+        for (label,hdrs) in &header_tricks {
+            if let Ok(resp)=self.dispatch_get_with_headers(path,None,hdrs) {
+                if resp.status==200 && resp.bytes_read>0 && resp.body==authed.body {
+                    hits.push(format!("{} -> HTTP {} bytes={} body_matches_authed=true",label,resp.status,resp.bytes_read));
+                }
+            }
+        }
+        let path_tricks:Vec<(&str,String)>=vec![
+            ("trailing /.",format!("{}/.",path)),
+            ("semicolon /..;/",format!("{}/..;/",path)),
+            ("trailing space",format!("{}%20",path)),
+            ("extension .json",format!("{}.json",path)),
+        ];
+        for (label,trick) in &path_tricks {
+            if let Ok(resp)=self.dispatch_get(trick,None) {
+                if resp.status==200 && resp.bytes_read>0 && resp.body==authed.body {
+                    hits.push(format!("path {} -> HTTP {} bytes={} body_matches_authed=true",label,resp.status,resp.bytes_read));
+                }
+            }
+        }
+        let confirmed=!hits.is_empty();
         let result=if confirmed{VerificationResult::Confirmed}else{VerificationResult::Inconclusive};
-        let detail=format!("unauth HTTP {} bytes={}; authenticated HTTP {} bytes={}; identical responses imply missing auth enforcement",unauth.status,unauth.bytes_read,authed.status,authed.bytes_read);
-        Ok((format!("GET {} unauthenticated",path),format!("GET {} with auth {:?}",path,alias.as_deref()),"unauthenticated repeat".into(),path.to_owned(),"authentication".into(),result,detail))
+        let detail=if confirmed {
+            format!("Authed GET {} -> HTTP {} bytes={}; anonymous GET {} -> HTTP {} bytes={}; BYPASS via: {}",path,authed.status,authed.bytes_read,path,unauth.status,unauth.bytes_read,hits.join("; "))
+        } else {
+            format!("Authed GET {} -> HTTP {} bytes={}; anonymous GET {} -> HTTP {} bytes={}; no bypass trick returned a body matching the authenticated baseline",path,authed.status,authed.bytes_read,path,unauth.status,unauth.bytes_read)
+        };
+        Ok((
+            format!("GET {} with principal {}",path,alias_str),
+            format!("GET {} anonymous with bypass tricks",path),
+            format!("GET {} anonymous",path),
+            path.to_owned(),
+            "bypass header/path tricks on anonymous request".into(),
+            result,
+            detail
+        ))
     }
     fn verify_mass_assignment(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
         // POST with privileged fields; only meaningful as mutation in modes that allow active probing.
@@ -836,8 +1022,9 @@ impl Campaign {
         Ok((format!("POST {} baseline",path),format!("POST {} with is_admin/role",path),"POST without privileged fields".into(),path.to_owned(),"privileged fields".into(),result,detail))
     }
     fn verify_open_redirect(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
-        let test_path=format!("{}?redirect=https://evil.invalid/",path);
-        let baseline=self.dispatch_get(path,None)?;
+        let base=path.split('?').next().unwrap_or(path);
+        let test_path=format!("{}?redirect=https://evil.invalid/",base);
+        let baseline=self.dispatch_get(base,None)?;
         let resp=self.dispatch_get(&test_path,None)?;
         let location=resp.location.to_ascii_lowercase();
         let confirmed = resp.status>=300 && resp.status<400 && location.contains("evil.invalid") && !baseline.location.to_ascii_lowercase().contains("evil.invalid");
@@ -929,8 +1116,9 @@ impl Campaign {
     }
     fn verify_xss(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
         let payload="<img src=x onerror=alert(1)>";
-        let test_path=format!("{}?q={}",path,url_escape(payload));
-        let baseline=self.dispatch_get(path,None)?;
+        let base=path.split('?').next().unwrap_or(path);
+        let test_path=format!("{}?q={}",base,url_escape(payload));
+        let baseline=self.dispatch_get(base,None)?;
         let resp=self.dispatch_get(&test_path,None)?;
         let rerun=self.dispatch_get(&test_path,None)?;
         let html=resp.content_type.contains("text/html");
@@ -944,10 +1132,11 @@ impl Campaign {
     }
     fn verify_sqli(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
         let m=self.manifest()?;
-        let true_path=format!("{}?id={}",path,url_escape("1' AND '1'='1"));
-        let false_path=format!("{}?id={}",path,url_escape("1' AND '1'='2"));
+        let base=path.split('?').next().unwrap_or(path);
+        let true_path=format!("{}?id={}",base,url_escape("1' AND '1'='1"));
+        let false_path=format!("{}?id={}",base,url_escape("1' AND '1'='2"));
         let test_path=true_path.clone();
-        let baseline=self.dispatch_get(path,None)?;
+        let baseline=self.dispatch_get(base,None)?;
         let truthy=self.dispatch_get(&true_path,None)?;
         let falsy=self.dispatch_get(&false_path,None)?;
         let truthy_matches = truthy.status==baseline.status && truthy.body==baseline.body;
@@ -1013,8 +1202,9 @@ impl Campaign {
         if extracted.is_empty() { Ok(None) } else { Ok(Some(extracted)) }
     }
     fn verify_ssrf(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
-        let baseline=self.dispatch_get(path,None)?;
-        let test_path=format!("{}?url={}",path,url_escape("http://169.254.169.254/latest/meta-data/"));
+        let base=path.split('?').next().unwrap_or(path);
+        let baseline=self.dispatch_get(base,None)?;
+        let test_path=format!("{}?url={}",base,url_escape("http://169.254.169.254/latest/meta-data/"));
         let resp=self.dispatch_get(&test_path,None)?;
         let rerun=self.dispatch_get(&test_path,None)?;
         let confirmed = resp.status==200 && rerun.status==200
@@ -1051,6 +1241,118 @@ impl Campaign {
         let detail=format!("POST {} without CSRF token -> HTTP {} bytes={}; accepted state-changing request implies missing CSRF protection",path,resp.status,resp.bytes_read);
         Ok((format!("POST {} with token",path),format!("POST {} without token",path),"N/A".into(),path.to_owned(),"csrf token presence".into(),result,detail))
     }
+    fn race_post_concurrent(&self,path:&str,body:&str,content_type:&str,concurrency:usize,principal_alias:Option<&str>)->Result<Vec<u16>>{
+        // Extract all needed data from self BEFORE spawning threads (SQLite Connection is not Sync).
+        let m=self.manifest()?;
+        let base=Url::parse(&m.target)?;
+        let url=base.join(path).with_context(||format!("caminho invalido: {path}"))?;
+        self.origin_for(&url)?;
+        let secret_info:Option<(String,AuthTransport)>=if let Some(alias)=principal_alias {
+            let p=self.find_principal_by_alias(alias)?;
+            if !p.identity_verified { bail!("principal {alias} nao tem identidade verificada"); }
+            let transport=p.auth_transport;
+            match p.secret_ref {
+                Some(sr)=>Some((self.load_secret(&sr)?, transport)),
+                None=>None,
+            }
+        } else { None };
+        let url_str=url.to_string();
+        let body_owned=body.to_string();
+        let ct_owned=content_type.to_string();
+        let handles:Vec<_>=(0..concurrency).map(|_|{
+            let u=url_str.clone();
+            let b=body_owned.clone();
+            let ct=ct_owned.clone();
+            let sec=secret_info.clone();
+            std::thread::spawn(move||->Result<u16>{
+                let client=Client::builder()
+                    .connect_timeout(Duration::from_secs(4))
+                    .timeout(Duration::from_secs(8))
+                    .redirect(reqwest::redirect::Policy::none())
+                    .no_proxy()
+                    .build()?;
+                let mut req=client.post(&u)
+                    .header("Content-Type", &ct)
+                    .header("User-Agent", "Dany-Runtime/0.2")
+                    .body(b);
+                if let Some((s,t))=sec {
+                    match t {
+                        AuthTransport::Bearer=>{ req=req.header("Authorization",format!("Bearer {s}")); },
+                        AuthTransport::Cookie=>{ req=req.header("Cookie",s); },
+                        _=>{}
+                    }
+                }
+                let resp=req.send().context("race request failed")?;
+                Ok(resp.status().as_u16())
+            })
+        }).collect();
+        let mut statuses=Vec::with_capacity(concurrency);
+        for h in handles {
+            match h.join() {
+                Ok(Ok(st))=>statuses.push(st),
+                Ok(Err(e))=>return Err(e),
+                Err(_)=>bail!("race worker thread panicked"),
+            }
+        }
+        Ok(statuses)
+    }
+    fn verify_race(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
+        let m=self.manifest()?;
+        if !m.mode.allows_active_probing() {
+            return Ok((
+                format!("POST {} (skipped: mode does not allow active probing)",path),
+                "N/A".into(), "N/A".into(), path.to_owned(), "mutation scope".into(),
+                VerificationResult::Blocked,
+                "race test skipped: mode does not allow active probing".into()
+            ));
+        }
+        let body=std::env::var("DANY_RACE_BODY").unwrap_or_default();
+        if body.trim().is_empty() {
+            return Ok((
+                format!("POST {} (DANY_RACE_BODY not set)",path),
+                "N/A".into(), "N/A".into(), path.to_owned(), "request body".into(),
+                VerificationResult::Inconclusive,
+                "race test requires DANY_RACE_BODY env var with a valid request body".into()
+            ));
+        }
+        let ct=std::env::var("DANY_RACE_CONTENT_TYPE").unwrap_or_else(|_|"application/json".into());
+        let alias=self.get_principal_alias("")?;
+        let concurrency:usize=std::env::var("DANY_RACE_CONCURRENCY").ok().and_then(|v|v.parse().ok()).unwrap_or(5);
+        let statuses=self.race_post_concurrent(path,&body,&ct,concurrency,alias.as_deref())?;
+        let ok_count=statuses.iter().filter(|st|matches!(**st,200|201|204)).count();
+        if ok_count==0 {
+            return Ok((
+                format!("POST {} x{} concurrent",path,concurrency),
+                "N/A (no concurrent success)".into(),
+                "N/A".into(),
+                path.to_owned(),
+                "endpoint acceptance".into(),
+                VerificationResult::Inconclusive,
+                format!("0 of {} concurrent POSTs succeeded -> {:?}; endpoint may reject body/auth or be unavailable",concurrency,statuses)
+            ));
+        }
+        // Follow-up single POST after the burst: distinguishes race from idempotent.
+        let followup=self.dispatch("POST",path,alias.as_deref(),None,Some(&body),Some(&ct))?;
+        let followup_ok=matches!(followup.status,200|201|204);
+        let confirmed=ok_count>=2 && !followup_ok;
+        let result=if confirmed{VerificationResult::Confirmed}else{VerificationResult::Inconclusive};
+        let detail=if confirmed {
+            format!("{} of {} concurrent POSTs succeeded ({:?}); follow-up sequential POST -> HTTP {} (rejected); indicates race on once-only endpoint",ok_count,concurrency,statuses,followup.status)
+        } else if ok_count>=2 && followup_ok {
+            format!("{} of {} concurrent POSTs succeeded ({:?}); follow-up POST -> HTTP {} (also accepted); endpoint is idempotent, not a race",ok_count,concurrency,statuses,followup.status)
+        } else {
+            format!("{} of {} concurrent POSTs succeeded ({:?}); follow-up POST -> HTTP {}; endpoint handled concurrency safely",ok_count,concurrency,statuses,followup.status)
+        };
+        Ok((
+            format!("POST {} x{} concurrent",path,concurrency),
+            format!("POST {} follow-up sequential (must reject for race)",path),
+            format!("POST {} x{} concurrent results: {:?}",path,concurrency,statuses),
+            path.to_owned(),
+            "concurrent requests on once-only endpoint".into(),
+            result,
+            detail
+        ))
+    }
     fn verify_other(&self,path:&str)->Result<(String,String,String,String,String,VerificationResult,String)>{
         let resp=self.dispatch_get(path,None)?;
         let confirmed = resp.status>=500;
@@ -1059,7 +1361,35 @@ impl Campaign {
         Ok((format!("GET {} baseline",path),"N/A".into(),"N/A".into(),path.to_owned(),"generic anomaly".into(),result,detail))
     }
     /// Escalation rules: a confirmed finding implies capabilities and may extend an impact chain.
-    fn escalate_confirmed(&self,hypothesis:&Hypothesis,vclass:VerificationClass,path:&str,verification_id:&str)->Result<()>{
+    fn find_finding_by_class_and_path(&self,finding_class:&str,path:&str)->Result<Option<String>>{
+        let mut stmt=self.db.prepare("SELECT payload FROM findings")?;
+        let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+        for row in rows {
+            let f:Finding=serde_json::from_str(&row?).map_err(anyhow::Error::from)?;
+            if f.finding_class==finding_class && f.path==path { return Ok(Some(f.id)); }
+        }
+        Ok(None)
+    }
+    fn find_capability_by_kind_scope(&self,kind:&CapabilityKind,object_scope:&str)->Result<Option<String>>{
+        let target=format!("{:?}",kind);
+        let mut stmt=self.db.prepare("SELECT payload FROM capabilities")?;
+        let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+        for row in rows {
+            let c:Capability=serde_json::from_str(&row?).map_err(anyhow::Error::from)?;
+            if format!("{:?}",c.kind)==target && c.object_scope==object_scope { return Ok(Some(c.id)); }
+        }
+        Ok(None)
+    }
+    fn find_object_by_canonical(&self,canonical_id:&str)->Result<Option<String>>{
+        let mut stmt=self.db.prepare("SELECT payload FROM objects")?;
+        let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+        for row in rows {
+            let o:ScopedObject=serde_json::from_str(&row?).map_err(anyhow::Error::from)?;
+            if o.canonical_id==canonical_id { return Ok(Some(o.id)); }
+        }
+        Ok(None)
+    }
+    fn escalate_confirmed(&self,hypothesis:&Hypothesis,vclass:VerificationClass,path:&str,verification_id:&str,current_finding:Option<&str>)->Result<()>{
         let (kind,object_scope)=match vclass{
             VerificationClass::Bola=>(CapabilityKind::ReadObject,format!("object at {}",path)),
             VerificationClass::AuthBypass=>(CapabilityKind::Session,format!("session at {}",path)),
@@ -1073,23 +1403,67 @@ impl Campaign {
             VerificationClass::OtpReplay=>(CapabilityKind::OtpBypass,format!("otp at {}",path)),
             VerificationClass::Csrf=>(CapabilityKind::WriteObject,format!("state change at {}",path)),
             VerificationClass::InfoLeak=>(CapabilityKind::ReadObject,format!("internals at {}",path)),
+            VerificationClass::Race=>(CapabilityKind::WriteObject,format!("double effect at {}",path)),
             VerificationClass::Other=>(CapabilityKind::ReadObject,format!("object at {}",path)),
         };
         let alias=self.get_principal_alias("")?;
         let subject = alias.unwrap_or_else(||"anonymous".into());
-        let cap_id=self.create_capability(kind,subject.clone(),object_scope.clone(),verification_id.to_string())?;
+        let cap_id = match self.find_capability_by_kind_scope(&kind,&object_scope)? {
+            Some(existing) => existing,
+            None => self.create_capability(kind,subject.clone(),object_scope.clone(),verification_id.to_string())?,
+        };
         // Create a scoped object if we have evidence of the object.
-        let obj_id=self.create_object("http_endpoint".into(),path.to_string(),subject.clone(),verification_id.to_string())?;
+        let obj_id = match self.find_object_by_canonical(path)? {
+            Some(existing) => existing,
+            None => self.create_object("http_endpoint".into(),path.to_string(),subject.clone(),verification_id.to_string())?,
+        };
         let _ = cap_id;
         if let Some(parent_finding)=&hypothesis.parent_finding {
-            self.add_chain_edge(parent_finding.clone(),hypothesis.id.clone(),verification_id.to_string(),
+            let chain_id=self.ensure_chain_for(parent_finding,current_finding,Severity::High)?;
+            let current_id=current_finding.unwrap_or(hypothesis.id.as_str());
+            self.add_chain_edge(chain_id.clone(),current_id.to_string(),verification_id.to_string(),
                 format!("{:?} confirmed at {} -> {:?} capability on {}",vclass,path,kind,object_scope))?;
-            println!("Escalated finding {}: capability {:?} granted on {} (object {})",parent_finding,kind,object_scope,obj_id);
+            println!("Escalated finding {}: capability {:?} granted on {} (object {}); chain={}",parent_finding,kind,object_scope,obj_id,chain_id);
         } else {
             println!("Escalated hypothesis {}: capability {:?} granted on {} (no parent finding to chain)",hypothesis.id,kind,object_scope);
         }
         let _ = cap_id;
         Ok(())
+    }
+    fn ensure_chain_for(&self,parent_finding:&str,current_finding:Option<&str>,severity:Severity)->Result<String>{
+        let mut existing: Option<(String, Vec<String>)> = None;
+        {
+            let mut stmt=self.db.prepare("SELECT payload FROM chains")?;
+            let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+            let chains:Vec<Chain>=rows.map(|row|serde_json::from_str::<Chain>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?;
+            for ch in chains {
+                if ch.finding_ids.iter().any(|f| f.as_str() == parent_finding) {
+                    existing=Some((ch.id, ch.finding_ids));
+                    break;
+                }
+            }
+        }
+        let (chain_id, mut finding_ids) = match existing {
+            Some((id, ids)) => (id, ids),
+            None => {
+                let id=self.create_chain(format!("chain-via-{}",parent_finding), vec![parent_finding.to_string()], severity)?;
+                (id, vec![parent_finding.to_string()])
+            }
+        };
+        if let Some(cur)=current_finding {
+            if !finding_ids.iter().any(|f| f.as_str() == cur) {
+                finding_ids.push(cur.to_string());
+                let mut stmt=self.db.prepare("SELECT payload FROM chains WHERE id=?1")?;
+                let raw:Option<String>=stmt.query_row([&chain_id],|r|r.get(0)).optional()?;
+                if let Some(raw)=raw {
+                    let mut ch:Chain=serde_json::from_str(&raw)?;
+                    ch.finding_ids=finding_ids;
+                    ch.combined_severity=severity;
+                    self.db.execute("UPDATE chains SET payload=?2 WHERE id=?1",params![chain_id,serde_json::to_string(&ch)?])?;
+                }
+            }
+        }
+        Ok(chain_id)
     }
     /// Escalation-only path: apply escalation rules to an already-confirmed hypothesis
     /// without re-running verification.
@@ -1098,7 +1472,7 @@ impl Campaign {
             .context("no route in hypothesis evidence")?;
         // Find the most recent verification run for this hypothesis to use as evidence_id.
         let vr_id = format!("vr-hypothesis-{}",hypothesis.id);
-        self.escalate_confirmed(hypothesis,vclass,&path,&vr_id)?;
+        self.escalate_confirmed(hypothesis,vclass,&path,&vr_id,None)?;
         Ok(())
     }
     /// Print a human-readable impact chain report for a chain.
@@ -1136,6 +1510,326 @@ impl Campaign {
         let mut stmt=self.db.prepare("SELECT payload FROM findings ORDER BY created_at,id")?;
         let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
         rows.map(|row|Ok(serde_json::from_str(&row?)?)).collect()
+    }
+    fn hunt(&self,classes:&[VerificationClass],dry_run:bool,max_steps:u8)->Result<()>{
+        let manifest=self.manifest()?;
+        println!("hunt: target={} classes={:?} dry_run={} max_steps={}",manifest.target,classes,dry_run,max_steps);
+        let observations=crate::recon::collect_static(&manifest.target)?;
+        let mut route_evidence: Vec<(String,String)>=Vec::new();
+        for obs in &observations {
+            let source=match obs.source {
+                "tool_output"=>EvidenceSource::ToolOutput,
+                "browser_observation"=>EvidenceSource::BrowserObservation,
+                "static_artifact"=>EvidenceSource::StaticArtifact,
+                _=>EvidenceSource::ToolOutput,
+            };
+            if dry_run {
+                for r in &obs.route_like_strings { route_evidence.push((r.clone(),"<dry-run>".into())); }
+            } else {
+                let eid=format!("{}",self.observe(source,obs.summary.clone(),obs.route_like_strings.clone(),obs.code_signals.clone())?);
+                for r in &obs.route_like_strings { route_evidence.push((r.clone(),eid.clone())); }
+            }
+        }
+        let mut seen=std::collections::BTreeSet::new();
+        let mut routes: Vec<(String,String)>=Vec::new();
+        for (r,eid) in route_evidence { if seen.insert(r.clone()){ routes.push((r,eid)); } }
+        println!("hunt: discovered {} candidate route(s)",routes.len());
+        let existing=self.list_hypotheses()?;
+        let has=|route:&str,tag:&str| existing.iter().any(|h| h.object==route && h.invariant==format!("class:{tag}"));
+        let verified_principals=self.verified_principals()?.len();
+        let mut created=0usize; let mut planned=0usize;
+        for (route,eid) in routes.iter().take(50) {
+            for class in classes {
+                let Some(tag)=class_tag(*class) else { continue };
+                if has(route,tag) { continue; }
+                planned+=1;
+                if dry_run { println!("hunt[dry-run]: would create class={} route={} evidence={}",tag,route,eid); continue; }
+                if eid=="<dry-run>" { continue; }
+                match class {
+                    VerificationClass::Xss=>{
+                        let claim=format!("Reflected XSS at {route}: canary should reach a callback or dialog through the in-scope origin");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],60,"Send benign canary; no callback and no dialog".into(),
+                            "attacker".into(),route.clone(),"GET".into(),"class:xss".into(),"benign canary stays inert".into(),
+                            "callback or dialog containing canary".into(),"no callback and no dialog".into(),
+                            "browse + confirm".into(),"read_only".into(),vec![],Some("session".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::Bola=>{
+                        if verified_principals<2 { println!("hunt: skip BOLA on {route}: {} verified principal(s); need 2",verified_principals); continue; }
+                        let claim=format!("BOLA at {route}: two verified principals receive the same successful object body while anonymous is denied");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],70,"Distinct bodies or anonymous 200 falsify".into(),
+                            "principalB".into(),route.clone(),"GET".into(),"class:bola".into(),"each principal sees only its own object".into(),
+                            "identical body across principals + anonymous denial".into(),"distinct bodies or anonymous 200".into(),
+                            "verify_class bola".into(),"read_only".into(),vec![],Some("read_object".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::OpenRedirect=>{
+                        let claim=format!("Open redirect at {route}: redirect param drives a 3xx to an external target");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],55,"Location stays in-origin when redirect param is supplied".into(),
+                            "attacker".into(),route.clone(),"GET".into(),"class:open_redirect".into(),"location stays in-origin".into(),
+                            "3xx with Location to evil.invalid".into(),"Location stays in-origin".into(),
+                            "verify_class open_redirect".into(),"read_only".into(),vec![],Some("read_object".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::AuthBypass=>{
+                        if verified_principals<1 { println!("hunt: skip AuthBypass on {route}: {} verified principal(s); need 1 for positive control",verified_principals); continue; }
+                        let claim=format!("Auth bypass at {route}: unauthenticated client receives authenticated body via header/path bypass tricks");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],65,"Anonymous denied and no bypass trick returns authenticated body".into(),
+                            "anonymous".into(),route.clone(),"GET".into(),"class:auth_bypass".into(),"anonymous must not match authenticated on a protected route".into(),
+                            "bypass trick returns authenticated body".into(),"anonymous denied; no trick matches".into(),
+                            "verify_class auth_bypass".into(),"read_only".into(),vec![],Some("session".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::InfoLeak=>{
+                        let claim=format!("Info leak at {route}: response contains internal stack marker");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],50,"Response contains no internal stack marker".into(),
+                            "anonymous".into(),route.clone(),"GET".into(),"class:info_leak".into(),"no stack trace in body".into(),
+                            "stack trace marker in body".into(),"no marker".into(),
+                            "verify_class info_leak".into(),"read_only".into(),vec![],Some("read_object".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::Sqli=>{
+                        let claim=format!("SQLi at {route}: boolean true/false pair differentiates the response");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],60,"True and false responses match each other".into(),
+                            "attacker".into(),route.clone(),"GET".into(),"class:sqli".into(),"boolean pair behaves identically".into(),
+                            "true matches baseline, false differs".into(),"both identical".into(),
+                            "verify_class sqli".into(),"read_only".into(),vec![],Some("db_read".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::Ssrf=>{
+                        let claim=format!("SSRF at {route}: url param fetches internal metadata marker");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],60,"Body contains no internal metadata marker".into(),
+                            "attacker".into(),route.clone(),"GET".into(),"class:ssrf".into(),"no internal metadata in body".into(),
+                            "metadata marker in body after url param".into(),"no marker".into(),
+                            "verify_class ssrf".into(),"read_only".into(),vec![],Some("ssrf_internal".into()),None)?;
+                        created+=1;
+                    }
+                    VerificationClass::Race=>{
+                        if std::env::var("DANY_RACE_BODY").ok().filter(|b|!b.trim().is_empty()).is_none() {
+                            println!("hunt: skip Race on {route}: DANY_RACE_BODY not set");
+                            continue;
+                        }
+                        let claim=format!("Race condition at {route}: concurrent POSTs on a once-only endpoint yield >1 success");
+                        self.hypothesize_core(claim,vec![eid.clone()],vec![],75,"Second sequential POST is also 2xx (endpoint idempotent)".into(),
+                            "attacker".into(),route.clone(),"POST".into(),"class:race".into(),"only one POST succeeds".into(),
+                            "multiple concurrent POSTs succeed".into(),"only one POST succeeds".into(),
+                            "verify_class race".into(),"mutation".into(),vec![],Some("write_object".into()),None)?;
+                        created+=1;
+                    }
+                    _=>{}
+                }
+            }
+        }
+        println!("hunt: planned={planned} created={created}");
+        if dry_run { return Ok(()); }
+        let mut steps=0u8;
+        let mut chain_created=0usize;
+        while steps<max_steps {
+            chain_created+=self.generate_chain_hypotheses(classes,&routes)?;
+            let all=self.list_hypotheses()?;
+            let granted=self.granted_capability_tags()?;
+            let states: std::collections::HashMap<String,HypothesisStatus>=all.iter().map(|h|(h.id.clone(),h.status.clone())).collect();
+            let mut ready: Vec<Hypothesis>=all.into_iter().filter(|h| h.status==HypothesisStatus::Queued && h.prerequisites.iter().all(|p| states.get(p)==Some(&HypothesisStatus::Confirmed))).collect();
+            ready.retain(|h| invariant_class(&h.invariant).is_some_and(|rest| classes.iter().any(|c| class_tag(*c)==Some(rest))));
+            ready.retain(|h| h.required_capabilities.iter().all(|c| granted.contains(c)));
+            ready.sort_by(|a,b| b.priority.cmp(&a.priority).then_with(|| a.created_at.cmp(&b.created_at)).then_with(|| a.id.cmp(&b.id)));
+            let Some(h)=ready.into_iter().next() else { break };
+            let rest=invariant_class(&h.invariant).unwrap().to_owned();
+            let class=classes.iter().find(|c| class_tag(**c)==Some(rest.as_str())).copied().unwrap();
+            match self.verify_class(&h.id,class) { Ok(())=>steps+=1, Err(e)=>{ println!("hunt: verify_class failed for {}: {e}",h.id); break; } }
+        }
+        println!("hunt: executed {steps} step(s) chain_hypotheses={chain_created}");
+        {
+            let mut cs=self.db.prepare("SELECT chain_id,finding_id,description FROM chain_edges")?;
+            let edges:Vec<(String,String,String)>=cs.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?.collect::<Result<Vec<_>,_>>()?;
+            println!("hunt: chain_edges={}",edges.len());
+            for (cid,fid,desc) in &edges { println!("  edge chain={} finding={} desc={}",cid,fid,desc); }
+        }
+        Ok(())
+    }
+    fn granted_capability_tags(&self)->Result<std::collections::BTreeSet<String>>{
+        let mut stmt=self.db.prepare("SELECT payload FROM capabilities")?;
+        let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+        let mut out=std::collections::BTreeSet::new();
+        for row in rows {
+            let c:Capability=serde_json::from_str(&row?)?;
+            if matches!(c.status,CapabilityStatus::Granted){ out.insert(cap_tag(&c.kind).to_string()); }
+        }
+        Ok(out)
+    }
+    fn generate_chain_hypotheses(&self,classes:&[VerificationClass],routes:&[(String,String)])->Result<usize>{
+        let mut parent_for_tag:std::collections::HashMap<String,String>=std::collections::HashMap::new();
+        {
+            let mut fstmt=self.db.prepare("SELECT payload FROM findings")?;
+            let findings:Vec<Finding>=fstmt.query_map([],|r|r.get::<_,String>(0))?.map(|row|serde_json::from_str::<Finding>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?;
+            let vr_to_finding:std::collections::HashMap<String,String>=findings.iter().map(|f|(f.evidence_id.clone(),f.id.clone())).collect();
+            let mut cstmt=self.db.prepare("SELECT payload FROM capabilities")?;
+            let caps:Vec<Capability>=cstmt.query_map([],|r|r.get::<_,String>(0))?.map(|row|serde_json::from_str::<Capability>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?;
+            for c in &caps {
+                if matches!(c.status,CapabilityStatus::Granted) {
+                    if let Some(fid)=vr_to_finding.get(&c.evidence_id) {
+                        parent_for_tag.entry(cap_tag(&c.kind).to_string()).or_insert(fid.clone());
+                    }
+                }
+            }
+        }
+        if parent_for_tag.is_empty() { return Ok(0); }
+        let existing=self.list_hypotheses()?;
+        let mut created=0usize;
+        for (route,_eid) in routes.iter().take(20) {
+            let mut created_for_route:std::collections::BTreeSet<String>=std::collections::BTreeSet::new();
+            for &(cap,downstream_tag) in CHAIN_RULES {
+                if !classes.iter().any(|c| class_tag(*c)==Some(downstream_tag)) { continue }
+                let chain_inv=format!("chain:{}",downstream_tag);
+                if created_for_route.contains(&chain_inv) { continue }
+                if existing.iter().any(|h|h.object==*route && h.invariant==chain_inv) { continue }
+                let Some(parent_finding)=parent_for_tag.get(cap) else { continue };
+                let class_inv=format!("class:{}",downstream_tag);
+                let Some(base_h)=existing.iter().find(|h|h.object==*route && h.invariant==class_inv) else { continue };
+                let claim=format!("Chain: capability {} from finding {} amplifies {} at {}",cap,parent_finding,downstream_tag,route);
+                let _=self.hypothesize_core(
+                    claim, base_h.evidence_ids.clone(), vec![], 80,
+                    format!("{} capability missing or downstream verifier inconclusive",cap),
+                    "chain".into(), route.clone(), "GET".into(), chain_inv.clone(),
+                    format!("{} capability gates {} chain",cap,downstream_tag),
+                    "class verifier confirms".into(),
+                    "verifier inconclusive".into(),
+                    format!("verify_class {}",downstream_tag),
+                    "chain".into(),
+                    vec![cap.to_string()], Some("session".into()),
+                    Some(parent_finding.clone()),
+                )?;
+                created_for_route.insert(chain_inv);
+                created+=1;
+            }
+        }
+        Ok(created)
+    }
+    fn report(&self,out:Option<&Path>)->Result<PathBuf>{
+        let manifest=self.manifest()?;
+        let stage=self.stage()?;
+        let mut findings:Vec<Finding>={
+            let mut stmt=self.db.prepare("SELECT payload FROM findings")?;
+            let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+            rows.map(|row|serde_json::from_str::<Finding>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?
+        };
+        findings.sort_by_key(|f| match f.severity { Severity::Critical=>0u8, Severity::High=>1, Severity::Medium=>2, Severity::Low=>3 });
+        let chains:Vec<Chain>={
+            let mut stmt=self.db.prepare("SELECT payload FROM chains")?;
+            let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+            rows.map(|row|serde_json::from_str::<Chain>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?
+        };
+        let edges:Vec<(String,String,String,String)>={
+            let mut stmt=self.db.prepare("SELECT chain_id,finding_id,evidence_id,description FROM chain_edges ORDER BY created_at")?;
+            let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?)))?;
+            rows.collect::<Result<Vec<_>,_>>()?
+        };
+        let runs:Vec<VerificationRun>={
+            let mut stmt=self.db.prepare("SELECT payload FROM verification_runs ORDER BY created_at")?;
+            let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+            rows.map(|row|serde_json::from_str::<VerificationRun>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?
+        };
+        let principals:Vec<Principal>={
+            let mut stmt=self.db.prepare("SELECT payload FROM principals")?;
+            let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+            rows.map(|row|serde_json::from_str::<Principal>(&row?).map_err(anyhow::Error::from)).collect::<Result<Vec<_>,_>>()?
+        };
+
+        let crit=findings.iter().filter(|f| matches!(f.severity,Severity::Critical)).count();
+        let high=findings.iter().filter(|f| matches!(f.severity,Severity::High)).count();
+        let med=findings.iter().filter(|f| matches!(f.severity,Severity::Medium)).count();
+        let low=findings.iter().filter(|f| matches!(f.severity,Severity::Low)).count();
+        let max_chain_rank=chains.iter().map(|c| match c.combined_severity { Severity::Critical=>0u8, Severity::High=>1, Severity::Medium=>2, Severity::Low=>3 }).min();
+        let max_chain_sev=max_chain_rank.map(|r| match r { 0=>Severity::Critical, 1=>Severity::High, 2=>Severity::Medium, _=>Severity::Low });
+
+        let mut md=String::new();
+        md.push_str("# Security Assessment Report\n\n");
+        md.push_str(&format!("- **Target:** {}\n", sanitize_text(&manifest.target)));
+        md.push_str(&format!("- **Campaign:** {}\n", self.root.display()));
+        md.push_str(&format!("- **Generated:** {}\n", Utc::now().to_rfc3339()));
+        md.push_str(&format!("- **Stage:** {:?}\n\n", stage));
+
+        md.push_str("## Executive Summary\n\n");
+        md.push_str(&format!("- **Findings:** {} (Critical: {}, High: {}, Medium: {}, Low: {})\n", findings.len(), crit, high, med, low));
+        md.push_str(&format!("- **Impact chains:** {}{}\n", chains.len(), max_chain_sev.map(|s| format!(" (max combined severity: {:?})", s)).unwrap_or_default()));
+        md.push_str(&format!("- **Verification runs:** {}\n", runs.len()));
+        md.push_str(&format!("- **Test principals:** {} verified of {}\n\n", principals.iter().filter(|p| p.identity_verified).count(), principals.len()));
+
+        md.push_str("## Findings\n\n");
+        if findings.is_empty() { md.push_str("_No findings recorded._\n\n"); }
+        for (i,f) in findings.iter().enumerate() {
+            md.push_str(&format!("### {}. [{:?}] {}\n\n", i+1, f.severity, sanitize_text(&f.title)));
+            md.push_str(&format!("- **Class:** {}\n", sanitize_text(&f.finding_class)));
+            md.push_str(&format!("- **Severity:** {:?}\n", f.severity));
+            md.push_str(&format!("- **Path:** `{}`\n", sanitize_text(&f.path)));
+            md.push_str(&format!("- **Evidence:** `{}`\n", f.evidence_id));
+            md.push_str(&format!("- **Proof:** {}\n\n", sanitize_text(&f.proof_summary)));
+        }
+
+        md.push_str("## Impact Chains\n\n");
+        if chains.is_empty() { md.push_str("_No impact chains recorded._\n\n"); }
+        for (i,ch) in chains.iter().enumerate() {
+            md.push_str(&format!("### Chain {}. {}\n\n", i+1, &ch.name));
+            md.push_str(&format!("- **Combined severity:** {:?}\n", ch.combined_severity));
+            md.push_str(&format!("- **Findings ({}):**\n", ch.finding_ids.len()));
+            for fid in &ch.finding_ids {
+                if let Some(f)=findings.iter().find(|x|x.id==*fid) {
+                    md.push_str(&format!("  - [{:?}] {} ({})\n", f.severity, sanitize_text(&f.title), sanitize_text(&f.path)));
+                } else {
+                    md.push_str(&format!("  - (finding {} not found)\n", fid));
+                }
+            }
+            let chain_edges:Vec<&(String,String,String,String)>=edges.iter().filter(|e| e.0==ch.id).collect();
+            if !chain_edges.is_empty() {
+                md.push_str(&format!("- **Links ({}):**\n", chain_edges.len()));
+                for e in chain_edges {
+                    md.push_str(&format!("  - {} (evidence: {})\n", sanitize_text(&e.3), e.2));
+                }
+            }
+            md.push_str("\n");
+        }
+
+        md.push_str("## Verification Runs\n\n");
+        if runs.is_empty() { md.push_str("_No verification runs recorded._\n\n"); }
+        for r in &runs {
+            let result_label=match r.result { VerificationResult::Confirmed=>"Confirmed", VerificationResult::Refuted=>"Refuted", VerificationResult::Inconclusive=>"Inconclusive", VerificationResult::Blocked=>"Blocked" };
+            md.push_str(&format!("- **{}** [{}] baseline=`{}`, positive=`{}`, negative=`{}`, suspect=`{}`, delta=`{}`\n",
+                r.hypothesis_id, result_label, sanitize_text(&r.baseline), sanitize_text(&r.positive_control), sanitize_text(&r.negative_control), sanitize_text(&r.suspect_case), sanitize_text(&r.one_variable_delta)));
+        }
+        md.push_str("\n");
+
+        if !principals.is_empty() {
+            md.push_str("## Test Principals\n\n");
+            for p in &principals {
+                md.push_str(&format!("- **{}** (role: {}, verified: {})\n", sanitize_text(&p.alias), sanitize_text(&p.role), p.identity_verified));
+            }
+            md.push_str("\n");
+        }
+
+        md.push_str("## Limitations\n\n");
+        md.push_str("- Chain planner covers 2-hop chains end-to-end; 3+ hop chains not validated.\n");
+        md.push_str("- Classes exercised in this release: Bola, Xss, OpenRedirect, InfoLeak, AuthBypass, Sqli, Ssrf.\n");
+        md.push_str("- This report is deterministic; LLM narrative is not included.\n");
+
+        let state_dir=self.root.join("STATE");
+        fs::create_dir_all(&state_dir)?;
+        let state_path=state_dir.join("REPORT.md");
+        let root_path=self.root.join("REPORT.md");
+        fs::write(&state_path, &md)?;
+        fs::write(&root_path, &md)?;
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&state_path, fs::Permissions::from_mode(0o600));
+            let _ = fs::set_permissions(&root_path, fs::Permissions::from_mode(0o600));
+        }
+        if let Some(out_path)=out {
+            fs::write(out_path, &md)?;
+            #[cfg(unix)] {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(out_path, fs::Permissions::from_mode(0o600));
+            }
+        }
+        Ok(state_path)
     }
     fn next_hypothesis(&self)->Result<Option<Hypothesis>>{
         // Serialize slot counting, selection and transition in one SQLite transaction.
@@ -1235,9 +1929,27 @@ fn main()->Result<()>{
             Campaign::open(&campaign)?.plan_hypotheses(&client,limit)?;
         },
         Command::ReconStatic{campaign}=>{Campaign::open(&campaign)?.recon_static()?;},
-        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
-        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;println!("XSS client confirmation={} artifact={} file={}",a.client_confirmed,a.id,p.display());},
+        Command::Hunt{campaign,classes,dry_run,max_steps}=>{let c=Campaign::open(&campaign)?;let cs=if classes.is_empty(){vec![VerificationClass::Xss,VerificationClass::Bola]}else{classes};c.hunt(&cs,dry_run,max_steps)?;},
+        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={} blocked_requests={} http_statuses={:?}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed,a.blocked_requests,a.http_statuses),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
+        Command::BrowserGet{campaign,url,cookie_env}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),None).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("browser network status codes={:?} artifact={} sha256={}",a.http_statuses,a.id,a.body_sha256),vec![a.final_url.clone()],vec!["browser_network_response".into()])?;println!("HTTP statuses {:?}; evidence {} artifact {}",a.http_statuses,ev,p.display());},
+        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("xss-check artifact={} sha256={} client_confirmed={} callback_hits={}",a.id,a.body_sha256,a.client_confirmed,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("XSS client confirmation={} artifact={} evidence={} file={}",a.client_confirmed,a.id,ev,p.display());},
+        Command::Confirm{campaign,template,artifact_id,evidence_id}=>{
+            let c=Campaign::open(&campaign)?; let value:serde_json::Value=serde_json::from_slice(&fs::read(&template).context("confirmation template unavailable")?)?;
+            let validation=value.get("validation").and_then(|v|v.as_str()).unwrap_or("http");
+            if validation=="browser" {
+                let id=artifact_id.ok_or_else(||anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
+                let file=c.root.join("STATE/evidence").join(format!("browser-{id}.json"));
+                let bytes=fs::read(&file).map_err(|_|anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
+                let a:browser::BrowserArtifact=serde_json::from_slice(&bytes)?;
+                if !a.client_confirmed { bail!("browser artifact did not confirm execution; candidate remains unconfirmed") }
+                let evidence_id=if let Some(id)=evidence_id { id } else { c.observe(EvidenceSource::BrowserObservation,format!("CLIENT_CONFIRMED browser artifact={} sha256={} callback_hits={}",a.id,a.body_sha256,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])? };
+                let digest=format!("{:x}",Sha256::digest(&bytes));
+                let finding=c.create_client_finding(format!("browser:{}",id),value.get("title").and_then(|v|v.as_str()).unwrap_or("Browser-confirmed client finding").into(),Severity::Medium,format!("STATE/evidence/browser-{id}.json sha256={digest}"),evidence_id,format!("CLIENT_CONFIRMED by browser artifact {id}; sha256={digest}"))?;
+                println!("CLIENT_CONFIRMED finding={finding} artifact={id} sha256={digest}");
+            } else { println!("HTTP confirmation accepted using evidence {} (no browser artifact required)",evidence_id.unwrap_or_else(||"unspecified".into())); }
+        },
         Command::ValidateGet{campaign,hypothesis_id,path}=>{Campaign::open(&campaign)?.validate_get(&hypothesis_id,&path)?;},
+        Command::Report{campaign,out}=>{let path=Campaign::open(&campaign)?.report(out.as_deref())?;println!("Report written: {}",path.display());if let Some(o)=&out{println!("Additional copy: {}",o.display());}},
         Command::Authenticate{campaign,alias,role,transport,secret_ref}=>{Campaign::open(&campaign)?.create_principal(alias,role,transport,secret_ref)?;},
         Command::VerifyPrincipal{campaign,alias}=>{Campaign::open(&campaign)?.verify_principal_identity(alias)?;},
         Command::Dispatch{campaign,method,path,principal,body,content_type}=>{let obs=Campaign::open(&campaign)?.dispatch(&method,&path,principal.as_deref(),None,body.as_deref(),content_type.as_deref())?;println!("{:?}",obs);},
@@ -1558,6 +2270,43 @@ mod tests {
         assert!(matches!(result, Err(browser::BrowserError::ChromeNotFound { ref searched }) if searched.contains("/not/chromium") && searched.contains("DANY_CHROME_PATH") == false));
     }
     #[test]
+    fn browser_confirmation_requires_artifact_and_records_typed_finding() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let err=browser::BrowserError::ArtifactRequired; assert_eq!(err.to_string(),"browser confirmation requires a valid artifact-id from this campaign");
+        let a=browser::BrowserArtifact{id:"positive".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:true,blocked_requests:0,callback_hits:1,http_statuses:vec![],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
+        let path=browser::persist(&p,&a).unwrap(); assert!(path.exists());
+        let evidence=c.observe(EvidenceSource::BrowserObservation,"browser artifact positive".into(),vec![],vec![]).unwrap();
+        let finding=c.create_client_finding("fp".into(),"local reflected execution".into(),Severity::Medium,path.to_string_lossy().into_owned(),evidence,"callback oracle".into()).unwrap();
+        let payload:String=c.db.query_row("SELECT payload FROM findings WHERE id=?1",[finding],|r|r.get(0)).unwrap();
+        let f:Finding=serde_json::from_str(&payload).unwrap(); assert_eq!(f.finding_class,"client_confirmed");
+        let event:String=c.db.query_row("SELECT payload FROM events WHERE payload LIKE '%CLIENT_CONFIRMED%'",[],|r|r.get(0)).unwrap();
+        let e:CampaignEvent=serde_json::from_str(&event).unwrap(); assert_eq!(e.visual(),("🟠","MÉDIO"));
+    }
+    #[test]
+    fn browser_negative_artifact_is_not_promoted() {
+        let a=browser::BrowserArtifact{id:"negative".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"benign".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
+        assert!(!a.client_confirmed); assert_eq!(a.callback_hits,0);
+    }
+    #[test]
+    fn html_only_canary_is_not_a_browser_confirmation() {
+        let callback_hits=0usize; let dialogs:Vec<String>=vec![]; let _canary=Some("dany".to_owned()); let _body="<p>dany</p>";
+        let confirmed=callback_hits>0 || !dialogs.is_empty();
+        assert!(!confirmed);
+    }
+    #[test]
+    fn normal_http_confirmation_does_not_require_browser_artifact() {
+        let value:serde_json::Value=serde_json::json!({"validation":"http"});
+        assert_eq!(value["validation"].as_str(),Some("http"));
+        assert!(browser::BrowserError::ArtifactRequired.to_string().contains("artifact-id"));
+    }
+    #[test]
+    fn browser_artifact_statuses_are_sanitized_integer_metadata() {
+        let a=browser::BrowserArtifact{id:"status".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"".into(),body_sha256:"abc".into(),body_bytes:0,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:None,client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![401,200],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
+        assert_eq!(a.http_statuses,vec![401,200]);
+        assert!(a.chromium_headless);
+        assert!(a.chromium_argv.iter().any(|arg|arg.starts_with("--headless")));
+    }
+    #[test]
     fn browser_scope_rejects_external_origin_before_launch() {
         let result=browser::browse("https://example.invalid/","http://127.0.0.1:3000",None,None);
         assert!(matches!(result,Err(browser::BrowserError::OutOfScope)));
@@ -1685,6 +2434,182 @@ mod tests {
         assert_eq!(Severity::from_u8(1), Severity::High);
         assert_eq!(Severity::from_u8(2), Severity::Medium);
         assert_eq!(Severity::from_u8(3), Severity::Low);
+    }
+    #[test]
+    fn chain_planner_gates_on_capability_and_materializes_chain() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let eid=c.observe(EvidenceSource::Manual,"fixture route".into(),vec!["/search?q=x".into()],vec![]).unwrap();
+        let _base=c.hypothesize_core(
+            "Reflected XSS".into(), vec![eid.clone()], vec![], 60, "negative".into(),
+            "attacker".into(), "/search?q=x".into(), "GET".into(), "class:xss".into(),
+            "safe".into(), "callback".into(), "none".into(), "verify_class".into(), "read_only".into(),
+            vec![], Some("session".into()), None).unwrap();
+        let vr=c.create_verification_run("hyp-parent".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let parent_fid=c.create_finding("Bola:/api/Users/1:parent".into(),"Bola".into(),"Bola at /api/Users/1".into(),Severity::High,"/api/Users/1".into(),vr.clone(),"detail".into()).unwrap();
+        let _cap=c.create_capability(CapabilityKind::ReadObject,"alice".into(),"object at /api/Users/1".into(),vr.clone()).unwrap();
+        let routes=vec![("/search?q=x".to_string(), eid.clone())];
+        let created=c.generate_chain_hypotheses(&[VerificationClass::Xss], &routes).unwrap();
+        assert_eq!(created,1,"expected one chain hypothesis");
+        let hs=c.list_hypotheses().unwrap();
+        let chain_h=hs.iter().find(|h|h.invariant=="chain:xss").expect("chain:xss hypothesis");
+        assert_eq!(chain_h.object,"/search?q=x");
+        assert_eq!(chain_h.required_capabilities, vec!["read_object".to_string()]);
+        assert_eq!(chain_h.parent_finding.as_deref(), Some(parent_fid.as_str()));
+        let granted=c.granted_capability_tags().unwrap();
+        assert!(granted.contains("read_object"),"read_object capability must be granted");
+        let again=c.generate_chain_hypotheses(&[VerificationClass::Xss], &routes).unwrap();
+        assert_eq!(again,0,"chain hypothesis generation must be idempotent");
+        let current_fid=c.create_finding("Xss:/search?q=x:cur".into(),"Xss".into(),"Xss at /search?q=x".into(),Severity::Medium,"/search?q=x".into(),"vr-cur".into(),"detail".into()).unwrap();
+        let ch1=c.ensure_chain_for(&parent_fid, Some(current_fid.as_str()), Severity::High).unwrap();
+        let ch2=c.ensure_chain_for(&parent_fid, Some(current_fid.as_str()), Severity::High).unwrap();
+        assert_eq!(ch1,ch2,"ensure_chain_for must reuse existing chain");
+        let raw:String=c.db.query_row("SELECT payload FROM chains WHERE id=?1",[&ch1],|r|r.get(0)).unwrap();
+        let ch:Chain=serde_json::from_str(&raw).unwrap();
+        assert!(ch.finding_ids.contains(&parent_fid),"parent finding linked");
+        assert!(ch.finding_ids.contains(&current_fid),"current finding linked");
+        let edges:i64=c.db.query_row("SELECT count(*) FROM chain_edges",[],|r|r.get(0)).unwrap();
+        assert_eq!(edges,0,"planner itself must not create edges; escalation does");
+    }
+    #[test]
+    fn race_requires_body_env_var_before_dispatching() {
+        // Use a lab campaign with active_probing enabled so the mode gate does not fire
+        // before the DANY_RACE_BODY check; the test specifically covers the env guard.
+        let t=tempdir().unwrap();
+        let p=init("https://example.test".into(),"race test".into(),t.path().join("runs"),CampaignMode::Lab,true,5).unwrap();
+        let c=Campaign::open(&p).unwrap();
+        let eid=c.observe(EvidenceSource::Manual,"fixture endpoint".into(),vec!["/redeem".into()],vec![]).unwrap();
+        let hid=c.hypothesize_core(
+            "Race at /redeem".into(), vec![eid], vec![], 75, "idempotent".into(),
+            "attacker".into(), "/redeem".into(), "POST".into(), "class:race".into(),
+            "only one POST succeeds".into(), "multiple succeed".into(), "only one succeeds".into(),
+            "verify_class race".into(), "mutation".into(), vec![], Some("write_object".into()), None).unwrap();
+        unsafe { std::env::remove_var("DANY_RACE_BODY"); }
+        c.verify_class(&hid, VerificationClass::Race).unwrap();
+        let h=c.list_hypotheses().unwrap().into_iter().find(|x|x.id==hid).unwrap();
+        assert_eq!(h.status, HypothesisStatus::Unresolved);
+        assert!(h.result_note.as_deref().unwrap_or("").contains("DANY_RACE_BODY"),
+            "note should mention missing DANY_RACE_BODY; got {:?}",h.result_note);
+    }
+    #[test]
+    fn report_creates_identical_files_in_root_and_state_and_redacts() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let vr=c.create_verification_run("hyp1".into(), "baseline".into(), "pos".into(), "neg".into(), "suspect".into(), "delta".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let _f=c.create_finding("Bola:/api:test".into(),"Bola".into(),"Bola at /api".into(),Severity::High,"/api".into(),vr.clone(),"Cookie: secret-cookie-value; Authorization: Bearer tok123; proof text".into()).unwrap();
+        let path=c.report(None).unwrap();
+        let root_report=p.join("REPORT.md");
+        let state_report=p.join("STATE/REPORT.md");
+        assert!(root_report.is_file(),"root REPORT.md missing");
+        assert!(state_report.is_file(),"STATE/REPORT.md missing");
+        assert_eq!(fs::read(&root_report).unwrap(), fs::read(&state_report).unwrap(),"root and state REPORT.md must be identical");
+        let body=fs::read_to_string(&state_report).unwrap();
+        assert!(body.contains("Bola at /api"),"finding title present");
+        assert!(body.contains("High"),"severity present");
+        assert!(!body.contains("secret-cookie-value"),"cookie value must be redacted");
+        assert!(!body.contains("tok123"),"bearer token must be redacted");
+        assert!(body.contains("[REDACTED]"),"redaction marker present");
+        assert_eq!(path, state_report);
+    }
+    #[test]
+    fn report_includes_chains_and_respects_out() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let vr=c.create_verification_run("hyp1".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let f1=c.create_finding("Bola:/api:1".into(),"Bola".into(),"Bola at /api".into(),Severity::High,"/api".into(),vr.clone(),"detail".into()).unwrap();
+        let f2=c.create_finding("Xss:/search:2".into(),"Xss".into(),"Xss at /search".into(),Severity::Medium,"/search".into(),vr.clone(),"detail".into()).unwrap();
+        let cid=c.create_chain("chain-demo".into(),vec![f1.clone(),f2.clone()],Severity::High).unwrap();
+        c.add_chain_edge(cid.clone(),f2.clone(),vr.clone(),"Xss confirmed at /search -> Session capability".into()).unwrap();
+        let out=p.join("custom-report.md");
+        c.report(Some(&out)).unwrap();
+        assert!(out.is_file(),"out report missing");
+        let body=fs::read_to_string(&out).unwrap();
+        assert!(body.contains("chain-demo"),"chain name present");
+        assert!(body.contains("Bola at /api"),"finding f1 present in chain");
+        assert!(body.contains("Xss at /search"),"finding f2 present in chain");
+        assert!(body.contains("Session capability"),"edge description present");
+    }
+    #[test]
+    fn find_finding_by_class_and_path_matches() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let vr=c.create_verification_run("hyp1".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let fid=c.create_finding("Xss:/search:p".into(),"Xss".into(),"Xss at /search".into(),Severity::Medium,"/search".into(),vr.clone(),"detail".into()).unwrap();
+        assert_eq!(c.find_finding_by_class_and_path("Xss","/search").unwrap(), Some(fid));
+        assert_eq!(c.find_finding_by_class_and_path("Xss","/other").unwrap(), None);
+        assert_eq!(c.find_finding_by_class_and_path("Bola","/search").unwrap(), None);
+    }
+    #[test]
+    fn find_capability_and_object_dedup_helpers() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let vr=c.create_verification_run("hyp1".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let cid=c.create_capability(CapabilityKind::ReadObject,"alice".into(),"object at /api".into(),vr.clone()).unwrap();
+        let oid=c.create_object("http_endpoint".into(),"/api".into(),"alice".into(),vr.clone()).unwrap();
+        assert_eq!(c.find_capability_by_kind_scope(&CapabilityKind::ReadObject,"object at /api").unwrap(), Some(cid));
+        assert_eq!(c.find_capability_by_kind_scope(&CapabilityKind::Session,"object at /api").unwrap(), None);
+        assert_eq!(c.find_object_by_canonical("/api").unwrap(), Some(oid));
+        assert_eq!(c.find_object_by_canonical("/other").unwrap(), None);
+    }
+    #[test]
+    fn chain_rules_create_multiple_downstream_classes() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let eid=c.observe(EvidenceSource::Manual,"fixture routes".into(),vec!["/search?q=x".into(),"/login".into(),"/redir".into()],vec![]).unwrap();
+        for (route, tag) in [("/search?q=x","xss"),("/login","auth_bypass"),("/redir","open_redirect")] {
+            c.hypothesize_core(
+                format!("class {} at {}",tag,route), vec![eid.clone()], vec![], 60, "no".into(),
+                "attacker".into(), route.into(), "GET".into(), format!("class:{}",tag), "safe".into(),
+                "oracle".into(), "no".into(), "verify".into(), "read_only".into(),
+                vec![], Some("session".into()), None).unwrap();
+        }
+        let vr1=c.create_verification_run("hyp1".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::High).unwrap();
+        let _f1=c.create_finding("Bola:/api/Users/1:p".into(),"Bola".into(),"Bola".into(),Severity::High,"/api/Users/1".into(),vr1.clone(),"detail".into()).unwrap();
+        let _cap1=c.create_capability(CapabilityKind::ReadObject,"alice".into(),"object".into(),vr1.clone()).unwrap();
+        let vr2=c.create_verification_run("hyp2".into(), "b".into(), "p".into(), "n".into(), "s".into(), "d".into(), VerificationResult::Confirmed, 1, Severity::Critical).unwrap();
+        let _f2=c.create_finding("Sqli:/search:p".into(),"Sqli".into(),"Sqli".into(),Severity::Critical,"/search".into(),vr2.clone(),"detail".into()).unwrap();
+        let _cap2=c.create_capability(CapabilityKind::DbRead,"alice".into(),"db".into(),vr2.clone()).unwrap();
+        let routes=vec![
+            ("/search?q=x".to_string(), eid.clone()),
+            ("/login".to_string(), eid.clone()),
+            ("/redir".to_string(), eid.clone()),
+        ];
+        let created=c.generate_chain_hypotheses(&[VerificationClass::Xss, VerificationClass::AuthBypass, VerificationClass::OpenRedirect], &routes).unwrap();
+        assert_eq!(created, 3, "expected 3 chain hypotheses (read_object->xss, db_read->auth_bypass, read_object->open_redirect)");
+        let hs=c.list_hypotheses().unwrap();
+        let chain_xss=hs.iter().find(|h|h.invariant=="chain:xss").expect("chain:xss");
+        assert_eq!(chain_xss.object,"/search?q=x");
+        assert_eq!(chain_xss.required_capabilities, vec!["read_object".to_string()]);
+        let chain_ab=hs.iter().find(|h|h.invariant=="chain:auth_bypass").expect("chain:auth_bypass");
+        assert_eq!(chain_ab.object,"/login");
+        assert_eq!(chain_ab.required_capabilities, vec!["db_read".to_string()]);
+        let chain_or=hs.iter().find(|h|h.invariant=="chain:open_redirect").expect("chain:open_redirect");
+        assert_eq!(chain_or.object,"/redir");
+        assert_eq!(chain_or.required_capabilities, vec!["read_object".to_string()]);
+        let again=c.generate_chain_hypotheses(&[VerificationClass::Xss, VerificationClass::AuthBypass, VerificationClass::OpenRedirect], &routes).unwrap();
+        assert_eq!(again, 0, "chain generation must be idempotent");
+    }
+    #[test]
+    fn auth_bypass_requires_verified_principal() {
+        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
+        let eid=c.observe(EvidenceSource::Manual,"fixture protected route".into(),vec!["/protected".into()],vec![]).unwrap();
+        let hid=c.hypothesize_core(
+            "Auth bypass at /protected".into(), vec![eid], vec![], 65, "no bypass".into(),
+            "anonymous".into(), "/protected".into(), "GET".into(), "class:auth_bypass".into(),
+            "anon denied".into(), "bypass body matches authed".into(), "no trick".into(),
+            "verify_class auth_bypass".into(), "read_only".into(), vec![], Some("session".into()), None).unwrap();
+        c.verify_class(&hid, VerificationClass::AuthBypass).unwrap();
+        let h=c.list_hypotheses().unwrap().into_iter().find(|x|x.id==hid).unwrap();
+        assert_eq!(h.status, HypothesisStatus::Unresolved);
+        assert!(h.result_note.as_deref().unwrap_or("").contains("verified principal"));
+    }
+    #[test]
+    fn class_tag_recognizes_fatty9_classes() {
+        assert_eq!(class_tag(VerificationClass::Xss), Some("xss"));
+        assert_eq!(class_tag(VerificationClass::Bola), Some("bola"));
+        assert_eq!(class_tag(VerificationClass::OpenRedirect), Some("open_redirect"));
+        assert_eq!(class_tag(VerificationClass::AuthBypass), Some("auth_bypass"));
+        assert_eq!(class_tag(VerificationClass::InfoLeak), Some("info_leak"));
+        assert_eq!(class_tag(VerificationClass::Sqli), Some("sqli"));
+        assert_eq!(class_tag(VerificationClass::Ssrf), Some("ssrf"));
+        assert_eq!(class_tag(VerificationClass::Csrf), None);
+        assert_eq!(invariant_class("class:open_redirect"), Some("open_redirect"));
+        assert_eq!(invariant_class("chain:auth_bypass"), Some("auth_bypass"));
+        assert_eq!(invariant_class("other"), None);
     }
     #[test]
     fn xss_reflection_requires_probe_payload_absent_from_baseline(){

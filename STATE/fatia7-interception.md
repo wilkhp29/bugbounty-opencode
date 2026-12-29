@@ -1,7 +1,7 @@
-# Fatia 7 — interception pre-dispatch (parcial)
+# Fatia 7 v4 — interception pre-dispatch (validada localmente)
 
-- Implementação: `dany/src/browser.rs` instala `Fetch.enable` e `enable_request_interception` antes de navegar. Requests só continuam se scheme e origin coincidirem com o manifesto e HTTP for loopback; outros são `BlockedByClient`. O contador sanitizado `blocked_requests` é persistido no artefato.
-- `DANY_CHROME_PATH=/usr/bin/chromium` é usado no ambiente documentado em `STATE/fatia7-env.md`.
-- Verificação observada: `cargo check --manifest-path dany/Cargo.toml` passou após tipagem do callback.
-- **Não executado/não aceito:** teste local A/B/C e bypass; faltam comandos/fixtures implementados para conduzir `dany browse` contra três servidores controlados nesta sessão. Assim B/C=desconhecido, evento runtime não confirmado e bypass não provado. O wiring usa o callback ativo no módulo, mas não substitui o teste de bypass exigido.
-- Não declarar zero-leak nem critério 2 aceito. Próximo passo necessário: adicionar fixture harness local e provar contagens + bypass.
+- Harness com Chromium fallback, campanha em A e listeners B/C fora de scope.
+- Interception on: B=0, C=0. Artefato `browser-f273dbb4-b85e-4ccb-bc3d-596829270112.json`, `blocked_requests=2` (workspace temporário `/tmp/opencode/fatia7-current/ae1f0c19-7d82-410c-bf90-6cfa0fd5eb71`).
+- Bypass off via `DANY_BROWSER_INTERCEPT=0`: B=1, C=1. Re-enable: deltas B=0, C=0; artifact `browser-1831726e-a058-43e9-97be-59d76ad40582.json` reports two blocks.
+- Saída real observada: três chamadas browse retornaram exit 0; enabled `deltaB=0 deltaC=0`; disabled `deltaB=1 deltaC=1`; re-enabled `deltaB=0 deltaC=0`.
+- Evidência reside em workspace local temporário; hashes finais ainda precisam ser calculados no STATE do repo. Não há tráfego externo. Contador/evento e bypass dependem da flag de teste; padrão habilitado.

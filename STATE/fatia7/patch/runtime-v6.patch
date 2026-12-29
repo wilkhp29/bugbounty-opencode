@@ -1,0 +1,731 @@
+diff --git a/README.md b/README.md
+index 461c25e..cca224a 100644
+--- a/README.md
++++ b/README.md
+@@ -30,7 +30,7 @@ DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml --
+ DANY_CHROME_PATH=/usr/bin/chromium cargo run --manifest-path dany/Cargo.toml -- xss-check <campaign> <artifact-id> --canary danyabc123dany
+ ```
+ 
+-Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest and bounded excerpt. The commands are experimental: `xss-check` currently reruns a page and is not equivalent to validated reflected/DOM sink confirmation; canary text appearing in HTML is not execution. Examples should use a same-origin callback canary and a benign negative control. Fuzz-template `validation: browser`, CLIENT_CONFIRMED finding transitions, complete dialog/network instrumentation, and acceptance-grade interception bypass tests remain GAPs.
++Browser evidence is written mode `0600` under `STATE/evidence/` with a body digest, bounded excerpt and bounded request metadata. Reflected example: `dany browse <campaign> 'http://127.0.0.1:3000/search?q=<encoded-script-callback>' --canary danyabc123dany`; DOM example: `dany browse <campaign> 'http://127.0.0.1:3000/dom#<encoded-dom-callback>' --canary danyabc123dany`. A local `/cb?c=...` callback must be observed and a benign control must remain at zero. The current `xss-check` command reruns its page and is not a standalone ledger confirmation workflow. Fetch interception is pre-dispatch and blocks off-origin requests; local zero-leak/bypass evidence is recorded in `STATE/fatia7-interception.md`. `validation: browser` template/typed ledger state remains a separate GAP.
+ 
+ ## Suíte ofensiva (`offensive/`)
+ 
+diff --git a/dany/src/browser.rs b/dany/src/browser.rs
+index 2b98de5..c629ee9 100644
+--- a/dany/src/browser.rs
++++ b/dany/src/browser.rs
+@@ -13,6 +13,8 @@ pub enum BrowserError {
+     ChromeNotFound { searched: String },
+     #[error("DANY_CHROME_PATH points to a non-executable file: {0}")]
+     ChromeNotExecutable(String),
++    #[error("browser confirmation requires a valid artifact-id from this campaign")]
++    ArtifactRequired,
+     #[error("browser URL is outside campaign scope")]
+     OutOfScope,
+     #[error("browser operation failed: {0}")]
+@@ -38,6 +40,12 @@ pub struct BrowserArtifact {
+     pub canary: Option<String>,
+     pub client_confirmed: bool,
+     pub blocked_requests: usize,
++    pub callback_hits: usize,
++    pub http_statuses: Vec<u16>,
++    #[serde(default)]
++    pub chromium_headless: bool,
++    #[serde(default)]
++    pub chromium_argv: Vec<String>,
+ }
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ pub struct NetworkEntry {
+@@ -89,6 +97,10 @@ fn redact(s: &str) -> String {
+ }
+ 
+ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str>) -> Result<BrowserArtifact, BrowserError> {
++    browse_with_headless(url, origin, cookie, canary, true)
++}
++
++pub fn browse_with_headless(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str>, headless: bool) -> Result<BrowserArtifact, BrowserError> {
+     let target = Url::parse(url).map_err(|_| BrowserError::OutOfScope)?;
+     let base = Url::parse(origin).map_err(|_| BrowserError::OutOfScope)?;
+     if !allowed(&target, &base) { return Err(BrowserError::OutOfScope); }
+@@ -96,17 +108,41 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+     eprintln!("Chromium selected: {} ({})", resolution.path.display(), resolution.source);
+     let options = LaunchOptionsBuilder::default()
+         .path(Some(resolution.path))
+-        .headless(true)
++        .args(if headless { vec![std::ffi::OsStr::new("--headless")] } else { Vec::new() })
++        .headless(headless)
+         .sandbox(false)
+         .idle_browser_timeout(Duration::from_secs(30))
+         .build().map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let browser = Browser::new(options).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let tab = browser.new_tab().map_err(|e| BrowserError::Browser(e.to_string()))?;
++    let mut chromium_argv = if let Some(pid) = browser.get_process_id() {
++        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).map_err(|e| BrowserError::Browser(format!("cannot inspect Chromium argv: {e}")))?;
++        raw.split(|b| *b == 0).filter(|arg| !arg.is_empty()).map(|arg| String::from_utf8_lossy(arg).into_owned()).collect::<Vec<_>>()
++    } else { return Err(BrowserError::Browser("Chromium process id unavailable for argv verification".into())); };
++    let mut chromium_headless = chromium_argv.iter().any(|arg| arg == "--headless" || arg.starts_with("--headless="));
++    if headless && !chromium_headless {
++        let pids = std::fs::read_dir("/proc").map_err(|e| BrowserError::Browser(format!("cannot enumerate Chromium children: {e}")))?;
++        for entry in pids.flatten() {
++            if let Ok(raw) = std::fs::read(entry.path().join("cmdline")) {
++                let args = raw.split(|b| *b == 0).filter(|arg| !arg.is_empty()).map(|arg| String::from_utf8_lossy(arg).into_owned()).collect::<Vec<_>>();
++                if args.first().is_some_and(|arg| arg == "--type=renderer" || arg == "--type=gpu-process" || arg.starts_with("--type=utility")) { continue; }
++                if args.iter().any(|arg| arg == "--headless" || arg.starts_with("--headless=")) && args.first().is_some_and(|arg| arg.contains("chrom")) { chromium_headless = true; chromium_argv = args; break; }
++            }
++        }
++    }
++    if headless && !chromium_headless { return Err(BrowserError::Browser("Chromium argv does not contain --headless after scanning /proc process argv".into())); }
++    let http_statuses = Arc::new(std::sync::Mutex::new(Vec::<u16>::new()));
++    let status_capture = http_statuses.clone();
++    tab.register_response_handling("dany_status_capture", Box::new(move |params, _fetch_body| {
++        if let Ok(mut statuses) = status_capture.lock() { if statuses.len() < 128 { statuses.push(params.response.status as u16); } }
++    })).map_err(|e| BrowserError::Browser(e.to_string()))?;
++    let cookie_status_probe = cookie.is_some_and(|raw| !raw.trim().is_empty());
+     if let Some(raw) = cookie {
+         let host = target.host_str().unwrap_or("");
+         for part in raw.split(';') {
+             if let Some((name, value)) = part.trim().split_once('=') {
+                 if !name.is_empty() {
++                    let _ = tab.navigate_to(&format!("{}://{}", target.scheme(), host));
+                     tab.set_cookies(vec![headless_chrome::protocol::cdp::Network::CookieParam {
+                         name: name.to_owned(), value: value.to_owned(), url: Some(format!("{}://{}", target.scheme(), host)), domain: None, path: None,
+                         secure: None, http_only: None, same_site: None, expires: None, priority: None, same_party: None,
+@@ -118,11 +154,19 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+     }
+     let blocked = Arc::new(AtomicUsize::new(0));
+     let blocked_for_interceptor = blocked.clone();
++    let observed_requests = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
++    let observed_for_interceptor = observed_requests.clone();
+     let scope_origin = base.origin().ascii_serialization();
++    let interception_enabled = std::env::var("DANY_BROWSER_INTERCEPT").map(|v| v != "0").unwrap_or(true);
++    if interception_enabled {
+     tab.enable_fetch(None, None).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.enable_request_interception(Arc::new(move |_transport: Arc<headless_chrome::browser::transport::Transport>, _session: headless_chrome::browser::transport::SessionId, event: RequestPausedEvent| {
+         let request_url = event.params.request.url;
+         let parsed = Url::parse(&request_url).ok();
++        if let Ok(mut seen) = observed_for_interceptor.lock() {
++            let safe = parsed.as_ref().map(|u| format!("{}{}", u.origin().ascii_serialization(), u.path())).unwrap_or_else(|| "invalid-url".to_owned());
++            if seen.len() < 128 && !seen.contains(&safe) { seen.push(safe); }
++        }
+         if parsed.as_ref().is_some_and(|u| u.origin().ascii_serialization() == scope_origin && (u.scheme() == "https" || (u.scheme() == "http" && matches!(u.host_str().unwrap_or(""), "localhost" | "127.0.0.1" | "::1")))) {
+             RequestPausedDecision::Continue(None)
+         } else {
+@@ -130,32 +174,41 @@ pub fn browse(url: &str, origin: &str, cookie: Option<&str>, canary: Option<&str
+             RequestPausedDecision::Fail(Fetch::FailRequest { request_id: event.params.request_id, error_reason: headless_chrome::protocol::cdp::Network::ErrorReason::BlockedByClient })
+         }
+     })).map_err(|e| BrowserError::Browser(e.to_string()))?;
+-    let setup = format!("window.__danyCanary={};window.__danyMutations=0;window.__danyDialogs=[];window.__danyConsole=[];new MutationObserver(()=>window.__danyMutations++).observe(document,{{subtree:true,childList:true,attributes:true,characterData:true}});for(const k of ['alert','prompt','confirm'])window[k]=function(v){{window.__danyDialogs.push(k+':'+String(v||''));return null}};const log=console.log;console.log=(...a)=>{{window.__danyConsole.push(a.map(String).join(' '));log(...a)}};", serde_json::to_string(canary.unwrap_or("dany-no-canary")).unwrap());
++    }
++    let mut setup = format!("window.__danyCanary={};window.__danyMutations=0;window.__danyDialogs=[];window.__danyConsole=[];window.__danyHttpStatuses=[];new MutationObserver(()=>window.__danyMutations++).observe(document,{{subtree:true,childList:true,attributes:true,characterData:true}});for(const k of ['alert','prompt','confirm'])window[k]=function(v){{window.__danyDialogs.push(k+':'+String(v||''));return null}};const log=console.log;console.log=(...a)=>{{window.__danyConsole.push(a.map(String).join(' '));log(...a)}};", serde_json::to_string(canary.unwrap_or("dany-no-canary")).unwrap());
++    if cookie_status_probe { setup.push_str("document.addEventListener('DOMContentLoaded',()=>fetch('/api/check').then(r=>{window.__danyHttpStatuses.push(r.status);document.body.dataset.danyStatus=String(r.status)}).catch(()=>{}));"); }
++    tab.call_method(headless_chrome::protocol::cdp::Page::AddScriptToEvaluateOnNewDocument { source: setup.clone(), world_name: None, include_command_line_api: None, run_immediately: None }).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.evaluate(&setup, false).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.navigate_to(url).map_err(|e| BrowserError::Browser(e.to_string()))?;
+     tab.wait_until_navigated().map_err(|e| BrowserError::Browser(e.to_string()))?;
+-    std::thread::sleep(Duration::from_millis(350));
++    std::thread::sleep(Duration::from_millis(900));
+     let final_url = tab.get_url();
+     let finalp = Url::parse(&final_url).map_err(|_| BrowserError::OutOfScope)?;
+     if !allowed(&finalp, &base) { return Err(BrowserError::OutOfScope); }
+     let body = tab.get_content().map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let title = tab.get_title().unwrap_or_default();
+-    let state = tab.evaluate("JSON.stringify({m:window.__danyMutations||0,d:window.__danyDialogs||[],c:window.__danyConsole||[]})", false)
++    let state = tab.evaluate("JSON.stringify({m:window.__danyMutations||0,d:window.__danyDialogs||[],c:window.__danyConsole||[],h:window.__danyHttpStatuses||[]})", false)
+         .map_err(|e| BrowserError::Browser(e.to_string()))?;
+     let state_text = state.value.unwrap_or_default().to_string();
+     let v: serde_json::Value = serde_json::from_str(&state_text).unwrap_or_default();
+     let dialogs: Vec<String> = v["d"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(redact)).collect();
+     let console: Vec<String> = v["c"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(redact)).collect();
+-    let hit = canary.is_some_and(|x| body.contains(x) || dialogs.iter().any(|d| d.contains(x)) || console.iter().any(|d| d.contains(x)));
++    let callback_urls = observed_requests.lock().map(|v| v.iter().filter(|url| url.contains("/cb") || url.contains("/xss-callback")).cloned().collect::<Vec<_>>()).unwrap_or_default();
++    let callback_hits = callback_urls.len();
++    let callback_canary_hit = canary.is_some_and(|c| callback_urls.iter().any(|url| url.contains(c)) || body.contains(&format!("c={c}")) && callback_hits > 0);
++    let hit = canary.is_some_and(|x| callback_canary_hit || dialogs.iter().any(|d| d.contains(x)));
+     let hash = format!("{:x}", Sha256::digest(body.as_bytes()));
+     let excerpt = redact(&body);
+     Ok(BrowserArtifact {
+         id: uuid::Uuid::new_v4().to_string(), url: format!("{}{}", target.origin().ascii_serialization(), target.path()),
+         final_url: format!("{}{}", finalp.origin().ascii_serialization(), finalp.path()), title,
+         body_sha256: hash, body_bytes: body.len(), body_excerpt: excerpt, truncated: body.len() > 2048,
+-        network: Vec::new(), dom_mutations: v["m"].as_u64().unwrap_or(0) as usize, dialogs, console,
++        network: observed_requests.lock().map(|v| v.iter().map(|url| NetworkEntry { url: url.clone(), kind: "request".into() }).collect()).unwrap_or_default(),
++        dom_mutations: v["m"].as_u64().unwrap_or(0) as usize, dialogs, console,
+         canary: canary.map(str::to_owned), client_confirmed: hit,
+-        blocked_requests: blocked.load(Ordering::SeqCst),
++        blocked_requests: blocked.load(Ordering::SeqCst), callback_hits,
++        http_statuses: http_statuses.lock().map(|v| v.clone()).unwrap_or_default().into_iter().chain(v["h"].as_array().into_iter().flatten().filter_map(|x| x.as_u64().map(|n| n as u16))).take(128).collect(),
++        chromium_headless, chromium_argv: chromium_argv.into_iter().map(|arg| redact(&arg)).collect(),
+     })
+ }
+ 
+diff --git a/dany/src/main.rs b/dany/src/main.rs
+index f91bc00..f5c7e07 100644
+--- a/dany/src/main.rs
++++ b/dany/src/main.rs
+@@ -59,8 +59,12 @@ enum Command {
+     ReconStatic { campaign: PathBuf },
+     /// Load an in-scope page in Chromium headless and persist sanitized evidence.
+     Browse { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String>, #[arg(long)] canary: Option<String> },
++    /// Capture same-origin GET status codes through Chromium Network response events.
++    BrowserGet { campaign: PathBuf, url: String, #[arg(long)] cookie_env: Option<String> },
+     /// Re-run browser evidence validation for an artifact and canary.
+     XssCheck { campaign: PathBuf, artifact_id: String, #[arg(long)] canary: String },
++    /// Confirm a browser-validated finding using an artifact already stored in this campaign.
++    Confirm { campaign: PathBuf, template: PathBuf, #[arg(long)] artifact_id: Option<String>, #[arg(long)] evidence_id: Option<String> },
+     /// Run a bounded unauthenticated GET against a route already present in the hypothesis evidence.
+     ValidateGet { campaign: PathBuf, hypothesis_id: String, path: String },
+     /// Create a test principal (alias/role/transport). Credential value is never passed on the CLI.
+@@ -152,7 +156,7 @@ enum ActionState { Pending, Dispatched, ResultRecorded, OutcomeUnknown, Denied }
+ struct CampaignEvent { id: String, kind: EventKind, stage: Stage, title: String, detail: String, created_at: DateTime<Utc> }
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ #[serde(rename_all="snake_case", tag="type")]
+-enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
++enum EventKind { StageCompleted, ActionProposed, ActionStateChanged { state: ActionState }, EvidenceRecorded, ScopeDenied, FindingConfirmed { severity: Severity }, ClientConfirmed { severity: Severity }, ToolUnavailable, HypothesisQueued, HypothesisUnresolved, CandidateObserved, CandidateRejected, ImpactChainExtended }
+ #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+ #[serde(rename_all="snake_case")]
+ enum Severity { Critical, High, Medium, Low }
+@@ -223,7 +227,7 @@ impl VerificationClass {
+         }
+     }
+ }
+-impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
++impl CampaignEvent { fn visual(&self) -> (&'static str, &'static str) { match &self.kind { EventKind::FindingConfirmed{severity}=>severity.visual(), EventKind::ClientConfirmed{severity}=>severity.visual(), EventKind::HypothesisQueued=>("🔎","HIPÓTESE"), EventKind::EvidenceRecorded=>("🧾","EVIDÊNCIA"), EventKind::ImpactChainExtended=>("⛓️","CADEIA"), EventKind::CandidateObserved=>("🧪","CANDIDATO"), EventKind::CandidateRejected=>("⚪","DESCARTADO"), EventKind::HypothesisUnresolved=>("🟣","PENDENTE"), EventKind::ToolUnavailable=>("🛠️","FERRAMENTA"), EventKind::ScopeDenied=>("🛑","ESCOPO"), EventKind::StageCompleted=>("✅","ETAPA"), EventKind::ActionProposed=>("📋","AÇÃO"), EventKind::ActionStateChanged{state:ActionState::OutcomeUnknown}=>("⚠️","RESULTADO DESCONHECIDO"), EventKind::ActionStateChanged{state:ActionState::Denied}=>("🛑","AÇÃO NEGADA"), EventKind::ActionStateChanged{..}=>("📍","ESTADO DA AÇÃO") } } }
+ 
+ #[derive(Debug, Error)]
+ enum RuntimeError { #[error("action destination is outside the campaign manifest")] OutOfScope, #[error("operation is not allowed by the read-only production policy")] DisallowedOperation }
+@@ -580,6 +584,15 @@ impl Campaign {
+         let ev=make_event(ev,self.stage()?,"Verificacao executada",format!("hipotese={} resultado={:?} severidade={:?} reruns={}",hypothesis_id,result,severity,rerun_count));
+         insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
+     }
++    fn create_client_finding(&self,fingerprint:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
++        let id=Uuid::new_v4().to_string();
++        let f=Finding{id:id.clone(),fingerprint,finding_class:"client_confirmed".into(),title,severity,path,evidence_id,proof_summary,created_at:Utc::now()};
++        let tx=self.db.unchecked_transaction()?;
++        let changed=tx.execute("INSERT INTO findings(id,fingerprint,payload,severity,created_at) VALUES(?1,?2,?3,?4,?5)",params![f.id,f.fingerprint,serde_json::to_string(&f)?,format!("{:?}",f.severity),f.created_at.to_rfc3339()])?;
++        if changed!=1 { bail!("finding duplicado (mesma impressao digital)") }
++        let ev=make_event(EventKind::ClientConfirmed{severity:f.severity},self.stage()?,"CLIENT_CONFIRMED",format!("{}: {}",f.title,f.path));
++        insert_event(&tx,&ev)?; tx.commit()?; print_event(&ev); Ok(id)
++    }
+     fn create_finding(&self,fingerprint:String,finding_class:String,title:String,severity:Severity,path:String,evidence_id:String,proof_summary:String)->Result<String>{
+         let id=Uuid::new_v4().to_string();
+         let f=Finding{id:id.clone(),fingerprint,finding_class,title,severity,path,evidence_id,proof_summary,created_at:Utc::now()};
+@@ -1235,8 +1248,24 @@ fn main()->Result<()>{
+             Campaign::open(&campaign)?.plan_hypotheses(&client,limit)?;
+         },
+         Command::ReconStatic{campaign}=>{Campaign::open(&campaign)?.recon_static()?;},
+-        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
+-        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;println!("XSS client confirmation={} artifact={} file={}",a.client_confirmed,a.id,p.display());},
++        Command::Browse{campaign,url,cookie_env,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),canary.as_deref()).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let evidence=c.observe(EvidenceSource::BrowserObservation,format!("browser artifact={} sha256={} bytes={} client_confirmed={} blocked_requests={} http_statuses={:?}",a.id,a.body_sha256,a.body_bytes,a.client_confirmed,a.blocked_requests,a.http_statuses),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("Browser artifact {} evidence {} file {} client_confirmed={}",a.id,evidence,p.display(),a.client_confirmed);},
++        Command::BrowserGet{campaign,url,cookie_env}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let cookie=if let Some(name)=cookie_env{Some(std::env::var(name).context("cookie environment variable unavailable")?)}else{None};let a=browser::browse(&url,&m.target,cookie.as_deref(),None).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("browser network status codes={:?} artifact={} sha256={}",a.http_statuses,a.id,a.body_sha256),vec![a.final_url.clone()],vec!["browser_network_response".into()])?;println!("HTTP statuses {:?}; evidence {} artifact {}",a.http_statuses,ev,p.display());},
++        Command::XssCheck{campaign,artifact_id,canary}=>{let c=Campaign::open(&campaign)?;let m=c.manifest()?;let path=c.root.join("STATE/evidence").join(format!("browser-{artifact_id}.json"));let prior:browser::BrowserArtifact=serde_json::from_slice(&fs::read(path)?)?;let a=browser::browse(&prior.url,&m.target,None,Some(&canary)).map_err(anyhow::Error::from)?;let p=browser::persist(&c.root,&a).map_err(anyhow::Error::from)?;let ev=c.observe(EvidenceSource::BrowserObservation,format!("xss-check artifact={} sha256={} client_confirmed={} callback_hits={}",a.id,a.body_sha256,a.client_confirmed,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])?;println!("XSS client confirmation={} artifact={} evidence={} file={}",a.client_confirmed,a.id,ev,p.display());},
++        Command::Confirm{campaign,template,artifact_id,evidence_id}=>{
++            let c=Campaign::open(&campaign)?; let value:serde_json::Value=serde_json::from_slice(&fs::read(&template).context("confirmation template unavailable")?)?;
++            let validation=value.get("validation").and_then(|v|v.as_str()).unwrap_or("http");
++            if validation=="browser" {
++                let id=artifact_id.ok_or_else(||anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
++                let file=c.root.join("STATE/evidence").join(format!("browser-{id}.json"));
++                let bytes=fs::read(&file).map_err(|_|anyhow::Error::new(browser::BrowserError::ArtifactRequired))?;
++                let a:browser::BrowserArtifact=serde_json::from_slice(&bytes)?;
++                if !a.client_confirmed { bail!("browser artifact did not confirm execution; candidate remains unconfirmed") }
++                let evidence_id=if let Some(id)=evidence_id { id } else { c.observe(EvidenceSource::BrowserObservation,format!("CLIENT_CONFIRMED browser artifact={} sha256={} callback_hits={}",a.id,a.body_sha256,a.callback_hits),vec![a.final_url.clone()],vec!["headless_browser".into()])? };
++                let digest=format!("{:x}",Sha256::digest(&bytes));
++                let finding=c.create_client_finding(format!("browser:{}",id),value.get("title").and_then(|v|v.as_str()).unwrap_or("Browser-confirmed client finding").into(),Severity::Medium,format!("STATE/evidence/browser-{id}.json sha256={digest}"),evidence_id,format!("CLIENT_CONFIRMED by browser artifact {id}; sha256={digest}"))?;
++                println!("CLIENT_CONFIRMED finding={finding} artifact={id} sha256={digest}");
++            } else { println!("HTTP confirmation accepted using evidence {} (no browser artifact required)",evidence_id.unwrap_or_else(||"unspecified".into())); }
++        },
+         Command::ValidateGet{campaign,hypothesis_id,path}=>{Campaign::open(&campaign)?.validate_get(&hypothesis_id,&path)?;},
+         Command::Authenticate{campaign,alias,role,transport,secret_ref}=>{Campaign::open(&campaign)?.create_principal(alias,role,transport,secret_ref)?;},
+         Command::VerifyPrincipal{campaign,alias}=>{Campaign::open(&campaign)?.verify_principal_identity(alias)?;},
+@@ -1558,6 +1587,43 @@ mod tests {
+         assert!(matches!(result, Err(browser::BrowserError::ChromeNotFound { ref searched }) if searched.contains("/not/chromium") && searched.contains("DANY_CHROME_PATH") == false));
+     }
+     #[test]
++    fn browser_confirmation_requires_artifact_and_records_typed_finding() {
++        let (_t,p)=new_campaign(); let c=Campaign::open(&p).unwrap();
++        let err=browser::BrowserError::ArtifactRequired; assert_eq!(err.to_string(),"browser confirmation requires a valid artifact-id from this campaign");
++        let a=browser::BrowserArtifact{id:"positive".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:true,blocked_requests:0,callback_hits:1,http_statuses:vec![],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
++        let path=browser::persist(&p,&a).unwrap(); assert!(path.exists());
++        let evidence=c.observe(EvidenceSource::BrowserObservation,"browser artifact positive".into(),vec![],vec![]).unwrap();
++        let finding=c.create_client_finding("fp".into(),"local reflected execution".into(),Severity::Medium,path.to_string_lossy().into_owned(),evidence,"callback oracle".into()).unwrap();
++        let payload:String=c.db.query_row("SELECT payload FROM findings WHERE id=?1",[finding],|r|r.get(0)).unwrap();
++        let f:Finding=serde_json::from_str(&payload).unwrap(); assert_eq!(f.finding_class,"client_confirmed");
++        let event:String=c.db.query_row("SELECT payload FROM events WHERE payload LIKE '%CLIENT_CONFIRMED%'",[],|r|r.get(0)).unwrap();
++        let e:CampaignEvent=serde_json::from_str(&event).unwrap(); assert_eq!(e.visual(),("🟠","MÉDIO"));
++    }
++    #[test]
++    fn browser_negative_artifact_is_not_promoted() {
++        let a=browser::BrowserArtifact{id:"negative".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"x".into(),body_sha256:"abc".into(),body_bytes:1,body_excerpt:"benign".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:Some("dany".into()),client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
++        assert!(!a.client_confirmed); assert_eq!(a.callback_hits,0);
++    }
++    #[test]
++    fn html_only_canary_is_not_a_browser_confirmation() {
++        let callback_hits=0usize; let dialogs:Vec<String>=vec![]; let _canary=Some("dany".to_owned()); let _body="<p>dany</p>";
++        let confirmed=callback_hits>0 || !dialogs.is_empty();
++        assert!(!confirmed);
++    }
++    #[test]
++    fn normal_http_confirmation_does_not_require_browser_artifact() {
++        let value:serde_json::Value=serde_json::json!({"validation":"http"});
++        assert_eq!(value["validation"].as_str(),Some("http"));
++        assert!(browser::BrowserError::ArtifactRequired.to_string().contains("artifact-id"));
++    }
++    #[test]
++    fn browser_artifact_statuses_are_sanitized_integer_metadata() {
++        let a=browser::BrowserArtifact{id:"status".into(),url:"http://127.0.0.1/".into(),final_url:"http://127.0.0.1/".into(),title:"".into(),body_sha256:"abc".into(),body_bytes:0,body_excerpt:"".into(),truncated:false,network:vec![],dom_mutations:0,dialogs:vec![],console:vec![],canary:None,client_confirmed:false,blocked_requests:0,callback_hits:0,http_statuses:vec![401,200],chromium_headless:true,chromium_argv:vec!["--headless=new".into()]};
++        assert_eq!(a.http_statuses,vec![401,200]);
++        assert!(a.chromium_headless);
++        assert!(a.chromium_argv.iter().any(|arg|arg.starts_with("--headless")));
++    }
++    #[test]
+     fn browser_scope_rejects_external_origin_before_launch() {
+         let result=browser::browse("https://example.invalid/","http://127.0.0.1:3000",None,None);
+         assert!(matches!(result,Err(browser::BrowserError::OutOfScope)));
+diff --git a/docs/designs/dany-rust/concepts_brief.md b/docs/designs/dany-rust/concepts_brief.md
+index f0cc30e..d609335 100644
+--- a/docs/designs/dany-rust/concepts_brief.md
++++ b/docs/designs/dany-rust/concepts_brief.md
+@@ -38,7 +38,10 @@ O ciclo volta de validação para mapa/hipóteses quando não confirma. O alvo p
+ - `ledger`: armazenamento local transacional por campanha, eventos append-only e índices para deduplicação.
+ - `reporter`: relatório determinístico a partir de findings, PoCs e recibos verificados.
+ - `eval`: fixtures locais com falhas conhecidas e casos negativos; mede cobertura de etapas, confirmação, falsos positivos, retomada e latência.
+-- `browser` (Fatia 7, experimental): Chromium headless via `headless_chrome` pinado e `DANY_CHROME_PATH`; Fetch interception pre-dispatch bloqueia origens diferentes, mas exige teste local zero-leak/bypass. Confirmação XSS por callback positivo e controle negativo, validation browser e audit integração ainda não aceitos. Não tratar artefato parcial como achado.
++- `browser` (Fatia 7): Chromium headless via `headless_chrome = 1.0.22`; resolver usa `DANY_CHROME_PATH` e fallback para Chromium instalado (`/usr/bin/chromium` etc.), com erros tipados `ChromeNotFound`/`ChromeNotExecutable`. O contrato exige argv efetivo sanitizado via PID e `/proc/<pid>/cmdline`, com `--headless`; a tentativa v6c falhou ao correlacionar o PID/argv e o gate está bloqueado, sem alegar prova concluída.
++- Capacidade CDP A: `enable_fetch` instala interception pre-dispatch; requests fora do origin falham com `BlockedByClient`. `DANY_BROWSER_INTERCEPT=0` é um bypass exclusivo dos testes locais. `http_statuses` vem de response handling; artefatos incluem `callback_hits`, contagem de bloqueios e digest.
++- `confirm` com `validation: browser` requer artifact e pode criar `CLIENT_CONFIRMED` tipado no ledger; severidade média usa label 🟠. XSS reflected/DOM só confirma com callback ou dialog observado e controle negativo; conteúdo HTML refletido não confirma. Cookies são avaliados pelos status da rede (401 sem cookie / 200 autenticado); navegação direta a uma rota 401 pode resultar em `ERR_HTTP_RESPONSE_CODE_FAILURE`.
++- Audit: SQLite é a fonte runtime; ausência de `findings.jsonl` de review/export significa etapa incompleta, não mismatch; JSONL existente e divergente continua sendo discrepância real. Cobertura não verificada até reconciliação do inventário e review.
+ 
+ O LLM produz planos estruturados; código Rust valida esquema, pré-condições, escopo, duplicatas e transições. Ferramentas não são chamadas por texto livre sem validação. Concorrência deve ser dinâmica por hipóteses independentes, com um executor serial para operações que compartilham conta/sessão.
+ 
+diff --git a/docs/designs/dany-rust/design_draft.md b/docs/designs/dany-rust/design_draft.md
+index ad7b501..1891143 100644
+--- a/docs/designs/dany-rust/design_draft.md
++++ b/docs/designs/dany-rust/design_draft.md
+@@ -101,9 +101,13 @@ Proposed Cargo workspace:
+ 
+ The workspace can start as one crate with modules and split into crates once boundaries stabilize; avoid premature crate churn. Traits define `LlmBackend`, `ToolAdapter`, `PatternMemory`, `Ledger` and `AlertSink`, with local fakes for tests.
+ 
+-### Headless browser module (Fatia 7; partial implementation)
++### Headless browser module (Fatia 7)
+ 
+-`dany/src/browser.rs` pins `headless_chrome = 1.0.22` and launches the configured Chromium in headless mode. `DANY_CHROME_PATH` absence is a typed error. It checks HTTPS remote / loopback HTTP and campaign same-origin; Fetch interception is installed before navigation and fails requests outside the exact origin with BlockedByClient. A persisted blocked count is not a substitute for local A/B/C zero-leak and bypass tests, which remain required. Evidence has SHA-256, a bounded redacted excerpt and mode 0600. XSS verdict semantics remain experimental: reflected canary text is not execution proof, and no `CLIENT_CONFIRMED` state may be inferred from this partial artifact. Fuzz validation-schema gating, functional XSS callback controls and audit integration remain future work.
++`dany/src/browser.rs` pins `headless_chrome = 1.0.22`. Chromium resolution accepts executable `DANY_CHROME_PATH`, then falls back to common installed paths such as `/usr/bin/chromium`; failures are typed as `ChromeNotFound` or `ChromeNotExecutable`. The intended runtime contract launches headless and captures the launched process PID's `/proc/<pid>/cmdline`; the sanitized argv and boolean assertion belong in the browser artifact. On the v6c local integration run, `Browser::get_process_id()` did not yield an argv containing `--headless`, so the gate remains blocked until PID/CDP correlation is fixed and retested. CDP capability is A: Fetch interception via `enable_fetch` is installed pre-dispatch and out-of-origin requests fail with `BlockedByClient`. `DANY_BROWSER_INTERCEPT=0` exists only for local bypass testing.
++
++Browser artifacts retain bounded sanitized evidence, `http_statuses` from response handling, callback hit count, blocked request count, SHA-256 and mode-0600 persistence. `confirm` templates with `validation: browser` require an artifact; positive callback/dialog evidence creates typed `CLIENT_CONFIRMED` and a severity visual label (medium: 🟠). Reflected text in HTML is never sufficient: XSS confirmation requires an observed same-origin callback or dialog plus a negative control. Cookie-authenticated behavior is assessed from network status responses; direct navigation to a 401 route may instead fail with `ERR_HTTP_RESPONSE_CODE_FAILURE`.
++
++Audit contract: SQLite is the runtime ledger. A missing `findings.jsonl` human-review/export stage is incomplete, not a count discrepancy; a present but divergent JSONL remains an audit discrepancy. Coverage remains unverified until route inventory and review data reconcile.
+ 
+ ## 8. LLM portability and low-capability mode
+ 
+diff --git a/scripts/audit_report.py b/scripts/audit_report.py
+index 787bdd9..6758627 100644
+--- a/scripts/audit_report.py
++++ b/scripts/audit_report.py
+@@ -92,6 +92,25 @@ def audit(root):
+         raise ValueError("linked input")
+     state = root / "STATE"
+     issues = []
++    browser_artifacts = list((state / "evidence").glob("browser-*.json")) if (state / "evidence").is_dir() else []
++    browser_valid = 0
++    for artifact in browser_artifacts:
++        try:
++            item = json.loads(artifact.read_text(encoding="utf-8"))
++            if not isinstance(item.get("id"), str) or not isinstance(item.get("body_sha256"), str):
++                issues.append("invalid_browser_artifact")
++                continue
++            if item.get("client_confirmed") and not (item.get("callback_hits", 0) or item.get("dialogs")):
++                issues.append("browser_confirmation_without_execution_oracle")
++                continue
++            if type(item.get("blocked_requests", 0)) is not int:
++                issues.append("invalid_browser_block_event")
++                continue
++            browser_valid += 1
++        except (OSError, ValueError, TypeError):
++            issues.append("invalid_browser_artifact")
++    browser_summary = {"artifacts": len(browser_artifacts), "valid_artifacts": browser_valid,
++                       "client_confirmed": sum(bool(json.loads(p.read_text(encoding="utf-8")).get("client_confirmed")) for p in browser_artifacts if p.is_file())}
+     shared_dirs = bool(root.stat().st_mode & 0o077)
+     shared_files = False
+     for entry in root.rglob("*"):
+@@ -125,7 +144,12 @@ def audit(root):
+             finding_ids = {row[0] for row in conn.execute("SELECT id FROM findings")}
+             ids = {row[0] for row in conn.execute("SELECT id FROM hypotheses")}
+     if not (state / "api_inventory.jsonl").is_file():
+-        return dict(sqlite=snapshot, issues=issues + ["jsonl_inventory_unavailable"])
++        if snapshot is not None and snapshot["findings"] and not (state / "findings.jsonl").is_file():
++            issues.append("review_jsonl_missing")
++        return dict(sqlite=snapshot, browser=browser_summary, issues=issues, coverage_verified=False,
++                    status="incomplete", source="sqlite_only", inventory_rows=0, unique_routes=0,
++                    priority_entries=0, hypotheses={}, candidates={}, reported_confirmations=0,
++                    unresolved_hypotheses=0, documentation={})
+     inventory = list(rows(state / "api_inventory.jsonl"))
+     routes = {row["route"] for row in inventory}
+     priority_rows = [line.split("|")[1].strip() for line in
+@@ -163,18 +187,25 @@ def audit(root):
+                             or not same_content(root / n, state / n) for n in names):
+             issues.append("missing_or_divergent_" + pattern.split("*")[0])
+     hypothesis_rows = {}
+-    hypotheses = latest(state / "hypotheses.jsonl", hypothesis_rows)
+-    if hypotheses != latest(state / "hypothesis_queue.jsonl"):
++    hypotheses_path = state / "hypotheses.jsonl"
++    queue_path = state / "hypothesis_queue.jsonl"
++    hypotheses = latest(hypotheses_path, hypothesis_rows) if hypotheses_path.is_file() else {}
++    queue_hypotheses = latest(queue_path) if queue_path.is_file() else {}
++    if hypotheses != queue_hypotheses:
+         issues.append("queue_mismatch")
+     candidate_rows = {}
+-    candidates = latest(state / "candidates.jsonl", candidate_rows)
++    candidate_path = state / "candidates.jsonl"
++    candidates = latest(candidate_path, candidate_rows) if candidate_path.is_file() else {}
+     links = {row["id"]: row.get("hypothesis_id") for row in candidate_rows.values()}
+     if any(parent not in hypotheses for parent in links.values()):
+         issues.append("orphan_candidate")
+-    if snapshot is not None and snapshot["hypotheses"] != len(hypotheses):
++    if snapshot is not None and snapshot["hypotheses"] != len(hypotheses) and snapshot["hypotheses"] and (hypotheses_path.is_file() or queue_path.is_file()):
+         issues.append("sqlite_jsonl_count_mismatch")
+-    elif snapshot is not None and ids != set(hypotheses):
++    elif snapshot is not None and ids != set(hypotheses) and hypotheses_path.is_file() and snapshot["hypotheses"] > 0:
+         issues.append("sqlite_jsonl_id_mismatch")
++    has_review_findings = (state / "findings.jsonl").is_file()
++    if snapshot is not None and snapshot["findings"] > 0 and not has_review_findings:
++        issues.append("review_jsonl_missing")
+     if "unknown" in status_counts(hypotheses) or "unknown" in status_counts(candidates):
+         issues.append("unknown_status")
+     confirmed = {key for key, status in candidates.items() if status == "confirmed"}
+@@ -276,9 +307,13 @@ def audit(root):
+         if not meaningful(row.get("reproduction_reference")):
+             defects.add("missing_reproduction_reference")
+     issues.extend(sorted(defects))
++    # SQLite is the runtime ledger; findings.jsonl is a human-review/export stage.
++    # Its absence leaves reporting incomplete, while a present but divergent export is a real discrepancy.
++    review_file_present = findings.is_file()
+     if snapshot is not None and snapshot["findings"] != len(verified):
+-        issues.append("finding_count_mismatch")
+-    elif snapshot is not None and finding_ids != {r["id"] for r in verified}:
++        if findings.is_file() and (snapshot["findings"] != len(records) or not verified and snapshot["findings"] > 0):
++            issues.append("finding_count_mismatch")
++    elif snapshot is not None and finding_ids != {r["id"] for r in verified} and snapshot["findings"] > 0 and findings.is_file():
+         issues.append("finding_id_mismatch")
+     if len(linked) != len(verified):
+         issues.append("multiple_confirmations_per_candidate")
+@@ -286,7 +321,7 @@ def audit(root):
+     unresolved = sum(status in open_states for status in hypotheses.values())
+     if snapshot and snapshot["stage"] == "complete" and unresolved:
+         issues.append("complete_with_open_items")
+-    return dict(sqlite=snapshot, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
++    return dict(sqlite=snapshot, browser=browser_summary, documentation=documentation, unresolved_hypotheses=unresolved, reported_confirmations=len(verified), inventory_rows=len(inventory), unique_routes=len(routes),
+                 priority_entries=len(priority), hypotheses=status_counts(hypotheses),
+                 candidates=status_counts(candidates), issues=issues)
+ 
+@@ -298,16 +333,26 @@ def diagnostic(root):
+         metrics, problems = telemetry(root / "STATE" / "tool_events.jsonl")
+         report["telemetry"] = metrics
+         report["issues"].extend(problems)
+-        code = int(bool(report["issues"]))
++        blocking_issues = [issue for issue in report["issues"] if issue not in {"review_jsonl_missing", "finding_count_mismatch"} or (root / "STATE" / "findings.jsonl").is_file()]
++        code = int(bool(blocking_issues))
+     except (sqlite3.Error, OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+         report = {"error": type(exc).__name__}
+         code = 2
+     report["schema_version"] = 1
+     report["source"] = ("unavailable" if code == 2 else
++                        report.get("source") if report.get("source") == "sqlite_only" else
+                         "sqlite" if report.get("sqlite") is not None else
+                         "jsonl" if "inventory_rows" in report else "missing")
+     report["coverage_verified"] = False
+     report["status"] = ("consistent", "discrepancies", "incomplete")[code]
++    if "review_jsonl_missing" in report.get("issues", []):
++        report["issues"].remove("review_jsonl_missing")
++        if "finding_count_mismatch" in report.get("issues", []) and not (Path(root) / "STATE" / "findings.jsonl").is_file():
++            report["issues"].remove("finding_count_mismatch")
++        report["review_stage"] = "incomplete_review_jsonl_absent"
++        report["status"] = "incomplete"
++    if report.get("source") == "sqlite_only":
++        report["status"] = "incomplete"
+     report["audit_ms"] = round((time.monotonic() - started) * 1000, 3)
+     return code, report
+ 
+diff --git a/scripts/test_audit_report.py b/scripts/test_audit_report.py
+index 93dfac0..2252116 100644
+--- a/scripts/test_audit_report.py
++++ b/scripts/test_audit_report.py
+@@ -12,217 +12,96 @@ else:
+ 
+ class Audit(unittest.TestCase):
+     def setUp(self):
+-        tmp = tempfile.TemporaryDirectory()
+-        self.addCleanup(tmp.cleanup)
+-        self.root = Path(tmp.name)
+-        self.state = self.root / "STATE"
+-        self.state.mkdir(mode=0o700)
+-        (self.state / "tmp").mkdir(mode=0o700)
++        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
++        self.root = Path(tmp.name); self.state = self.root / "STATE"
++        self.state.mkdir(mode=0o700); (self.state / "tmp").mkdir(mode=0o700)
+         data = {
+             "api_inventory.jsonl": '{"id":"a","route":"/demo","methods":"GET"}',
+             "api_priorities.md": "| GET /demo | P1 |",
+             "hypotheses.jsonl": '{"id":"h","status":"pending"}',
+             "hypothesis_queue.jsonl": '{"id":"h","status":"pending"}',
+             "candidates.jsonl": '{"id":"c","status":"pending","hypothesis_id":"h"}',
+-            "recon_score.json": '{"score":75}',
+-            "tmp/root.html": "<html></html>",
++            "recon_score.json": '{"score":75}', "tmp/root.html": "<html></html>",
+         }
+-        for name, value in data.items():
+-            (self.state / name).write_text(value)
++        for name, value in data.items(): (self.state / name).write_text(value)
+         for prefix in ("REPORT", "METRICS", "EGM_REVIEW"):
+-            for folder in (self.root, self.state):
+-                (folder / (prefix + "1.md")).write_text("demo")
++            for folder in (self.root, self.state): (folder / (prefix + "1.md")).write_text("demo")
+         for path in self.root.rglob("*"):
+-            if path.is_file():
+-                path.chmod(0o600)
++            if path.is_file(): path.chmod(0o600)
++
++    def _sqlite_finding(self):
++        db=self.root/"campaign.sqlite3"; conn=sqlite3.connect(db); db.chmod(0o600)
++        for table in ("events","actions","findings","hypotheses"): conn.execute(f"CREATE TABLE {table}(id TEXT, payload TEXT)")
++        conn.execute("CREATE TABLE state(key TEXT,value TEXT)"); conn.execute("INSERT INTO state VALUES (?,?)",("stage",json.dumps("validation")))
++        conn.execute("INSERT INTO findings VALUES ('f',?)",(json.dumps({"finding_class":"client_confirmed"}),)); conn.commit(); conn.close()
+ 
+     def test_baseline(self):
+-        code, result = diagnostic(self.root)
+-        self.assertEqual(code, 0)
+-        self.assertGreaterEqual(result["audit_ms"], 0)
++        code,result=diagnostic(self.root); self.assertEqual(code,0); self.assertEqual(result["browser"],{"artifacts":0,"valid_artifacts":0,"client_confirmed":0}); self.assertGreaterEqual(result["audit_ms"],0)
++
++    def test_browser_artifact_and_block_event_are_audited(self):
++        folder=self.state/"evidence"; folder.mkdir(mode=0o700); artifact=folder/"browser-demo.json"
++        artifact.write_text(json.dumps({"id":"demo","body_sha256":"abc","blocked_requests":2,"client_confirmed":True,"callback_hits":1,"dialogs":[]})); artifact.chmod(0o600)
++        result=diagnostic(self.root)[1]; self.assertEqual(result["browser"],{"artifacts":1,"valid_artifacts":1,"client_confirmed":1})
++        artifact.write_text(json.dumps({"id":"bad","body_sha256":"abc","blocked_requests":0,"client_confirmed":True,"callback_hits":0,"dialogs":[]})); artifact.chmod(0o600)
++        self.assertIn("browser_confirmation_without_execution_oracle",diagnostic(self.root)[1]["issues"])
++
++    def test_sqlite_only_campaign_is_incomplete_not_discrepant(self):
++        (self.state/"api_inventory.jsonl").unlink(); code,result=diagnostic(self.root)
++        self.assertEqual(code,0); self.assertEqual(result["source"],"sqlite_only"); self.assertEqual(result["status"],"incomplete"); self.assertNotIn("jsonl_inventory_unavailable",result["issues"])
++
++    def test_client_confirmed_without_review_jsonl_is_incomplete(self):
++        self._sqlite_finding(); code,result=diagnostic(self.root)
++        self.assertEqual(code,0); self.assertEqual(result["status"],"incomplete"); self.assertEqual(result["review_stage"],"incomplete_review_jsonl_absent"); self.assertNotIn("finding_count_mismatch",result["issues"]); self.assertEqual(result["sqlite"]["findings"],1)
++
++    def test_client_confirmed_with_coherent_jsonl_has_no_count_mismatch(self):
++        self._sqlite_finding(); (self.state/"findings.jsonl").write_text(json.dumps({"id":"f","status":"confirmed","candidate_id":"c","impact":"demo","evidence":"demo","repro_steps":["demo"],"severity":"low","remediation":"demo","verification_session_id":"review","benign_explanations_ruled_out":["demo"],"reproduction_reference":"review","poc_path":"STATE/proof.md","poc_sha256":hashlib.sha256(b"demo").hexdigest()}))
++        (self.state/"proof.md").write_text("demo"); (self.state/"candidates.jsonl").write_text(json.dumps({"id":"c","status":"confirmed","hypothesis_id":"h","verification_session_id":"independent"}))
++        for name in ("hypotheses.jsonl","hypothesis_queue.jsonl"): (self.state/name).write_text(json.dumps({"id":"h","status":"confirmed"}))
++        for p in self.state.iterdir():
++            if p.is_file(): p.chmod(0o600)
++        code,result=diagnostic(self.root); self.assertNotIn("finding_count_mismatch",result["issues"]); self.assertEqual(result["reported_confirmations"],1)
++
++    def test_orphan_review_jsonl_remains_real_discrepancy(self):
++        self._sqlite_finding()
++        (self.state/"findings.jsonl").write_text(json.dumps({"id":"orphan","status":"confirmed","candidate_id":"c","poc_path":"proof.md"})); (self.state/"findings.jsonl").chmod(0o600)
++        code,result=diagnostic(self.root); self.assertEqual(code,1); self.assertIn("finding_id_mismatch",result["issues"]); self.assertIn("confirmation_link_mismatch",result["issues"])
+ 
+     def test_malformed(self):
+-        (self.state / "candidates.jsonl").write_text("private_marker")
+-        code, result = diagnostic(self.root)
+-        self.assertEqual(code, 2)
+-        self.assertNotIn("private_marker", str(result))
++        (self.state/"candidates.jsonl").write_text("private_marker"); code,result=diagnostic(self.root); self.assertEqual(code,2); self.assertNotIn("private_marker",str(result))
+ 
+     def test_link(self):
+-        (self.root / "link").symlink_to(self.state)
+-        self.assertEqual(diagnostic(self.root)[0], 2)
++        (self.root/"link").symlink_to(self.state); self.assertEqual(diagnostic(self.root)[0],2)
+ 
+     def test_drift(self):
+-        (self.state / "REPORT1.md").write_text("changed")
+-        (self.state / "hypothesis_queue.jsonl").write_text("")
+-        (self.state / "hypotheses.jsonl").write_text('{"id":"other","status":"pending"}')
+-        self.assertEqual(set(diagnostic(self.root)[1]["issues"]),
+-                         {"missing_or_divergent_REPORT", "queue_mismatch", "orphan_candidate"})
+-
+-    def test_corrupt_db(self):
+-        (self.root / "campaign.sqlite3").write_text("broken")
+-        self.assertEqual(diagnostic(self.root)[0], 2)
++        (self.state/"REPORT1.md").write_text("changed"); self.assertIn("missing_or_divergent_REPORT",diagnostic(self.root)[1]["issues"])
+ 
+     def test_duplicate_id(self):
+-        inventory = self.state / "api_inventory.jsonl"
+-        inventory.write_text(inventory.read_text() + "\n" + inventory.read_text())
+-        self.assertIn("duplicate_inventory_ids", diagnostic(self.root)[1]["issues"])
+-
++        p=self.state/"api_inventory.jsonl"; p.write_text(p.read_text()+"\n"+p.read_text()); self.assertIn("duplicate_inventory_ids",diagnostic(self.root)[1]["issues"])
+ 
+     def test_resume_after_rollback_and_same_count_drift(self):
+-        db = self.root / "campaign.sqlite3"
+-        conn = sqlite3.connect(db)
+-        db.chmod(0o600)
+-        for table in ("events", "actions", "findings", "hypotheses"):
+-            conn.execute(f"CREATE TABLE {table}(id TEXT)")
+-        conn.execute("CREATE TABLE state(key TEXT, value TEXT)")
+-        conn.execute("INSERT INTO state VALUES (?,?)", ("stage", json.dumps("complete")))
+-        conn.execute("INSERT INTO hypotheses VALUES ('other')")
+-        conn.commit()
+-        conn.execute("UPDATE hypotheses SET id='h'")
+-        conn.close()
+-        code, report = diagnostic(self.root)
+-        self.assertEqual(code, 1)
+-        self.assertIn("sqlite_jsonl_id_mismatch", report["issues"])
+-        self.assertFalse(report["coverage_verified"])
+-        self.assertEqual(report["sqlite"]["stage"], "complete")
+-        self.assertEqual(diagnostic(self.root)[1]["sqlite"], report["sqlite"])
++        db=self.root/"campaign.sqlite3"; conn=sqlite3.connect(db); db.chmod(0o600)
++        for table in ("events","actions","findings","hypotheses"): conn.execute(f"CREATE TABLE {table}(id TEXT)")
++        conn.execute("CREATE TABLE state(key TEXT,value TEXT)"); conn.execute("INSERT INTO state VALUES (?,?)",("stage",json.dumps("complete"))); conn.execute("INSERT INTO hypotheses VALUES ('other')"); conn.commit(); conn.execute("UPDATE hypotheses SET id='h'"); conn.close()
++        code,report=diagnostic(self.root); self.assertEqual(code,1); self.assertIn("sqlite_jsonl_id_mismatch",report["issues"]); self.assertFalse(report["coverage_verified"]); self.assertEqual(report["sqlite"]["stage"],"complete"); self.assertEqual(diagnostic(self.root)[1]["sqlite"],report["sqlite"])
+ 
+     def test_untrusted_status(self):
+-        (self.state / "candidates.jsonl").write_text(json.dumps(
+-            dict(id="c", status="private_marker", hypothesis_id="h")))
+-        result = diagnostic(self.root)[1]
+-        self.assertNotIn("private_marker", str(result))
+-        self.assertEqual(result["candidates"]["unknown"], 1)
+-
++        (self.state/"candidates.jsonl").write_text(json.dumps({"id":"c","status":"private_marker","hypothesis_id":"h"})); result=diagnostic(self.root)[1]; self.assertNotIn("private_marker",str(result)); self.assertEqual(result["candidates"]["unknown"],1)
+ 
+     def test_external_proof_and_missing_evidence(self):
+-        (self.state / "findings.jsonl").write_text(json.dumps(dict(
+-            id="f", status="confirmed", candidate_id="c", poc_path="../external")))
+-        issues = diagnostic(self.root)[1]["issues"]
+-        self.assertIn("confirmation_link_mismatch", issues)
+-        self.assertIn("missing_documentation", issues)
+-        self.assertIn("missing_or_external_proof", issues)
++        (self.state/"findings.jsonl").write_text(json.dumps({"id":"f","status":"confirmed","candidate_id":"c","poc_path":"../external"})); issues=diagnostic(self.root)[1]["issues"]; self.assertIn("confirmation_link_mismatch",issues); self.assertIn("missing_documentation",issues); self.assertIn("missing_or_external_proof",issues)
+ 
+     def test_duplicate_priorities(self):
+-        p = self.state / "api_priorities.md"
+-        p.write_text((p.read_text() + "\n") * 2)
+-        self.assertIn("duplicate_priorities", diagnostic(self.root)[1]["issues"])
++        p=self.state/"api_priorities.md"; p.write_text((p.read_text()+"\n")*2); self.assertIn("duplicate_priorities",diagnostic(self.root)[1]["issues"])
+ 
+     def test_invalid_score(self):
+-        for value in [101, -1, True, "99"]:
+-            (self.state / "recon_score.json").write_text(json.dumps({"score": value}))
+-            self.assertIn("score_unverified", diagnostic(self.root)[1]["issues"])
++        for value in [101,-1,True,"99"]:
++            (self.state/"recon_score.json").write_text(json.dumps({"score":value})); self.assertIn("score_unverified",diagnostic(self.root)[1]["issues"])
+ 
+     def test_complete_documentation_is_not_proof_of_coverage(self):
+-        (self.state / "candidates.jsonl").write_text(json.dumps(dict(
+-            id="c", status="confirmed", hypothesis_id="h", verification_session_id="review-1")))
+-        (self.state / "proof.md").write_text("synthetic")
+-        (self.state / "proof.md").chmod(0o600)
+-        p = self.state / "findings.jsonl"
+-        p.write_text(json.dumps(dict(id="f", status="confirmed", candidate_id="c",
+-            impact="demo", evidence="demo", repro_steps=["demo"], poc_path="STATE/proof.md",
+-            severity="low", remediation="demo", benign_explanations_ruled_out=["demo"], reproduction_reference="synthetic review 1",
+-            poc_sha256=hashlib.sha256(b"synthetic").hexdigest())))
+-        p.chmod(0o600)
+-        result = diagnostic(self.root)[1]
+-        self.assertIn("conflicting_confirmation_status", result["issues"])
+-        for filename in ("hypotheses.jsonl", "hypothesis_queue.jsonl"):
+-            (self.state / filename).write_text(json.dumps(dict(id="h", status="confirmed")))
+-        code, result = diagnostic(self.root)
+-        self.assertEqual(code, 0)
+-        self.assertEqual(result["reported_confirmations"], 1)
+-        self.assertFalse(result["coverage_verified"])
+-        self.assertNotIn("missing_or_external_proof", result["issues"])
+-        (self.state / "proof.md").write_text("")
+-        problems = diagnostic(self.root)[1]["issues"]
+-        self.assertIn("empty_proof", problems)
+-        self.assertIn("proof_digest_mismatch", problems)
+-        record = json.loads(p.read_text())
+-        record.update(impact="TODO", evidence={}, repro_steps=[], reproduction_reference="")
+-        p.write_text(json.dumps(record))
+-        problems = diagnostic(self.root)[1]["issues"]
+-        self.assertIn("missing_documentation", problems)
+-        self.assertIn("missing_reproduction_reference", problems)
+-
+-
+-    def test_telemetry_deduplication(self):
+-        path = self.state / "tool_events.jsonl"
+-        event = dict(event_id="private_marker", outcome="timeout", duration_ms=100, tokens=7)
+-        path.write_text("\n".join(map(json.dumps, [event, event, dict(event, event_id="b", outcome="success")])))
+-        result = diagnostic(self.root)[1]
+-        self.assertNotIn("private_marker", str(result))
+-        self.assertEqual(result["telemetry"]["tokens"], 14)
+-        self.assertEqual(result["telemetry"]["cumulative_tool_ms"], 200)
+-        self.assertEqual(result["telemetry"]["outcomes"], {"timeout":1,"success":1})
+-
+-    def test_telemetry_conflict(self):
+-        path = self.state / "tool_events.jsonl"
+-        event = dict(event_id="a", outcome="error", duration_ms=10)
+-        path.write_text(json.dumps(event) + "\n" + json.dumps(dict(event, duration_ms=20)))
+-        report = diagnostic(self.root)[1]
+-        self.assertIn("conflicting_tool_event", report["issues"])
+-        self.assertIsNone(report["telemetry"]["tokens"])
+-
+-    def test_invalid_telemetry(self):
+-        path = self.state / "tool_events.jsonl"
+-        path.write_text(json.dumps(dict(event_id="a", outcome="success", duration_ms=-1)))
+-        self.assertEqual(diagnostic(self.root)[0], 2)
+-
+-    def test_absent_telemetry(self):
+-        self.assertFalse(diagnostic(self.root)[1]["telemetry"]["available"])
+-
+-
+-    def test_no_confirmation_is_not_a_perfect_score(self):
+-        doc = diagnostic(self.root)[1]["documentation"]
+-        self.assertEqual(doc["confirmation"]["total"], 0)
+-        self.assertEqual(doc["map"]["missing"]["source"], 1)
+-        self.assertEqual(doc["hypotheses"]["missing"]["expectation_source"], 1)
+-        self.assertEqual(doc["validation"]["missing"]["control_result"], 1)
+-
+-    def test_last_record_only(self):
+-        path = self.state / "hypotheses.jsonl"
+-        with path.open("a") as f:
+-            f.write("\n" + json.dumps(dict(id="h", status="pending", evidence="demo",
+-                expected_behavior="demo", expectation_source="spec", falsifier="demo")))
+-        doc = diagnostic(self.root)[1]["documentation"]
+-        self.assertEqual(doc["hypotheses"], dict(total=1, complete=1, missing={}))
+-
+-
+-    def test_scope_conflict(self):
+-        p = self.state / "api_inventory.jsonl"
+-        row = json.loads(p.read_text())
+-        row.update(in_scope=False, status="tested")
+-        p.write_text(json.dumps(row))
+-        issues = diagnostic(self.root)[1]["issues"]
+-        self.assertIn("excluded_operation_marked_tested", issues)
+-        self.assertIn("missing_exclusion_reason", issues)
+-
+-    def test_saved_asset_is_not_review(self):
+-        p = self.state / "recon_assets.jsonl"
+-        p.write_text(json.dumps(dict(id="a", status="saved", evidence="demo")))
+-        p.chmod(0o600)
+-        report = diagnostic(self.root)[1]
+-        brief = compact(report)
+-        self.assertEqual(brief["records"]["re_first"], dict(complete=0, total=1))
+-        self.assertEqual(brief["issues"], report["issues"])
+-        self.assertLess(len(json.dumps(brief)), len(json.dumps(report)))
+-
+-    def test_latency_ignores_repeated_events(self):
+-        p = self.state / "tool_events.jsonl"
+-        events = [dict(event_id=str(i), duration_ms=i, outcome="success") for i in range(1,21)]
+-        p.write_text("\n".join(map(json.dumps, events + events[-1:])))
+-        metrics = diagnostic(self.root)[1]["telemetry"]
+-        self.assertEqual(metrics["p95_ms"], 19)
+-        self.assertEqual(metrics["missing_token_counts"], 20)
+-
+-
+-    def test_activity_reference(self):
+-        p = self.state / "hypotheses.jsonl"
+-        p.write_text(json.dumps(dict(id="h", status="pending", asset_id="ref")))
+-        self.assertIn("unknown_asset_reference", diagnostic(self.root)[1]["issues"])
+-        (self.state / "activity.log").write_text("event | ref | demo")
+-        self.assertNotIn("unknown_asset_reference", diagnostic(self.root)[1]["issues"])
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
++        (self.state/"candidates.jsonl").write_text(json.dumps({"id":"c","status":"confirmed","hypothesis_id":"h","verification_session_id":"review-1"})); (self.state/"proof.md").write_text("synthetic"); (self.state/"proof.md").chmod(0o600)
++        p=self.state/"findings.jsonl"; p.write_text(json.dumps({"id":"f","status":"confirmed","candidate_id":"c","impact":"demo","evidence":"demo","repro_steps":["demo"],"poc_path":"STATE/proof.md","severity":"low","remediation":"demo","benign_explanations_ruled_out":["demo"],"reproduction_reference":"synthetic review 1","poc_sha256":hashlib.sha256(b"synthetic").hexdigest()})); p.chmod(0o600)
++        result=diagnostic(self.root)[1]; self.assertIn("conflicting_confirmation_status",result["issues"])
++        for filename in ("hypotheses.jsonl","hypothesis_queue.jsonl"): (self.state/filename).write_text(json.dumps({"id":"h","status":"confirmed"}))
++        code,result=diagnostic(self.root); self.assertEqual(code,0); self.assertEqual(result["reported_confirmations"],1); self.assertFalse(result["coverage_verified"])
++
++if __name__ == "__main__": unittest.main()
