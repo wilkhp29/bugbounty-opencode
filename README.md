@@ -440,7 +440,14 @@ indica a questão pendente. Repita o comando depois de resolver a falha.
 A contagem global de chamadas válidas, a latência, o Brier e o custo estimado
 incluem a tentativa parcial no relatório da pausa. O histórico e os totais por
 modelo usam apenas questões concluídas. Tentativas interrompidas não entram
-no custo de uma retomada posterior. Falhas de formato ficam registradas.
+no custo de uma retomada posterior. Uma resposta inválida ou um modelo
+declarado diferente do solicitado também pausa a rodada persistente.
+O campo `pausa` indica o papel e a falha. Sem histórico, o relatório
+indica `incompleto` se houver falha. O estado `completo` indica que todas as
+respostas foram avaliadas, inclusive respostas incorretas.
+Quando o Ollama informa a contagem de entrada, a avaliação rejeita valores
+acima de 1.920 tokens, reservando 128 para a resposta. Essa checagem ocorre
+após a chamada e não compacta sessões do OpenCode.
 Use outro nome para uma medição nova. A retomada compara nomes de modelos,
 perguntas, instruções e gabarito. Ela não detecta trocas de pesos sob o mesmo nome.
 O checksum detecta alterações acidentais e não autentica os dados.

@@ -172,6 +172,10 @@ def main():
         alerts.append("session_metrics_unavailable")
     if session.get("parent") == "failed":
         alerts.append("parent_failed")
+    if session.get("parent") == "unknown":
+        alerts.append("parent_outcome_unknown")
+    if oc.get("turns", {}).get("execution_unconfirmed"):
+        alerts.append("execution_unconfirmed")
     if session.get("children_failed"):
         alerts.append("child_failed")
     if session.get("children_unknown"):
@@ -202,10 +206,12 @@ def main():
         alerts.append("router_unavailable")
     elif gateway.get("samples", 0) > gateway.get("statuses", {}).get("ok", 0):
         alerts.append("router_non_ok")
-    print(json.dumps(dict(opencode=oc, router=gateway, alerts=alerts), indent=2))
     unavailable = {"session_unavailable", "session_metrics_unavailable", "privacy_unavailable", "context_unknown",
                    "router_unavailable"}
-    return 2 if unavailable.intersection(alerts) else int(bool(alerts))
+    code = 2 if unavailable.intersection(alerts) else int(bool(alerts))
+    print(json.dumps(dict(opencode=oc, router=gateway, alerts=alerts,
+                          diagnostic_status=("ok", "warning", "incomplete")[code]), indent=2))
+    return code
 
 
 if __name__ == "__main__":

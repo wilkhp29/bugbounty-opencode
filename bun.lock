@@ -1,0 +1,36 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "dependencies": {
+        "requests": "^0.3.0",
+      },
+    },
+  },
+  "packages": {
+    "axo": ["axo@0.0.2", "", {}, "sha512-8CC4Mb+OhK97UEng0PgiqUDNZjzVcWDsV+G2vLYCQn1jEL7y6VqiRVlZlRu+aA/ckSznmNzW6X1I6nj2As/haQ=="],
+
+    "eventemitter3": ["eventemitter3@4.0.7", "", {}, "sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw=="],
+
+    "extendible": ["extendible@0.1.1", "", {}, "sha512-AglckQA0TJV8/ZmhQcNmaaFcFFPXFIoZbfuoQOlGDK7Jh/roWotYzJ7ik1FBBCHBr8n7CgTR8lXXPAN8Rfb7rw=="],
+
+    "failure": ["failure@1.1.1", "", {}, "sha512-lzrrk0NUfjVeU3jLmfU01zP5bfg4XVFxHREYGvgJowaCqHLSQtqIGENH/CU+oSs6yfYObdSM7b9UY/3p2VJOSg=="],
+
+    "hang": ["hang@1.0.0", "", {}, "sha512-vtBz98Bt/Tbm03cZO5Ymc7ZL8ead/jIx9T5Wg/xuz+9BXPAJNJSdGQW63LoaesogUQKTpHyal339hxTaTf/APg=="],
+
+    "loads": ["loads@0.0.4", "", { "dependencies": { "failure": "1.1.x", "one-time": "0.0.x", "xhr-response": "1.0.x", "xhr-status": "1.0.x" } }, "sha512-XjPzzYIHkuMNqYyvh6AECQAHi682nyKO9TMdMYnaz7QbPDI/KIeSIjRhAlXIbRMPYAgtLUYgPlD3mtKZ4Q8SYA=="],
+
+    "node-http-xhr": ["node-http-xhr@1.3.4", "", {}, "sha512-0bA08/2RKWxw6pMkOVd3KP+0F5+ifQLMMTDxrCgxlgkoU1N8DhCbCSAYEqpgaVYM2smvbVVewiXjW+8AyoLfxQ=="],
+
+    "one-time": ["one-time@0.0.4", "", {}, "sha512-qAMrwuk2xLEutlASoiPiAMW3EN3K96Ka/ilSXYr6qR1zSVXw2j7+yDSqGTC4T9apfLYxM3tLLjKvgPdAUK7kYQ=="],
+
+    "requests": ["requests@0.3.0", "", { "dependencies": { "axo": "0.0.x", "eventemitter3": "~4.0.0", "extendible": "0.1.x", "hang": "1.0.x", "loads": "0.0.x", "node-http-xhr": "~1.3.0", "xhr-send": "1.0.x" } }, "sha512-1B6nkiHjC1O1cSgFhEwkc+xd8vuj04h7xSmCg5yI8nmhCIKbPkX47od8erQ2pokBt5qxUO7dwP4jplXD6k6ISA=="],
+
+    "xhr-response": ["xhr-response@1.0.1", "", {}, "sha512-m2FlVRCl3VqDcpc8UaWZJpwuHpFR2vYeXv6ipXU2Uuu4vNKFYVEFI0emuJN370Fge+JCbiAnS+JJmSoWVmWrjQ=="],
+
+    "xhr-send": ["xhr-send@1.0.0", "", {}, "sha512-789EG4qW6Z0nPvG74AV3WWQCnBG5HxJXNiBsnEivZ8OpbvVA0amH0+g+MNT99o5kt/XLdRezm5KS1wJzcGJztw=="],
+
+    "xhr-status": ["xhr-status@1.0.1", "", {}, "sha512-VF0WSqtmkf56OmF26LCWsWvRb1a+WYGdHDoQnPPCVUQTM8CVUAOBcUDsm7nP7SQcgEEdrvF4DmhEADuXdGieyw=="],
+  }
+}

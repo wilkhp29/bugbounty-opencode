@@ -7,6 +7,7 @@ import json
 import math
 from http.client import HTTPConnection, HTTPException
 import os
+import re
 from pathlib import Path
 import sqlite3
 import sys
@@ -157,7 +158,15 @@ def run(db, args):
     else:
         body = args.body
     if title.startswith(catalog.PREFIX):
-        catalog.parse(title, body)
+        proposed = catalog.parse(title, body)
+        if latest and proposed["parecer"] != "pendente":
+            previous = catalog.parse(title, checked(latest))
+            if previous != proposed:
+                reused = db.execute(
+                    "SELECT title,revision,body,checksum FROM notes WHERE title=?", (title,))
+                if any(catalog.parse(title, checked(old))["revisao"] == proposed["revisao"]
+                       for old in reused):
+                    raise ValueError("Revisão já usada. Salve como pendente ou informe uma nova revisão.")
     if title.startswith(remediation.PREFIX):
         if title == remediation.PREFIX:
             raise ValueError("Informe um identificador após correcao/")
@@ -207,6 +216,31 @@ def search(db, query, vectorize=embed):
     return sorted(matches, key=lambda match: -match["similaridade"])[:5]
 
 
+def consulta(text):
+    text = text.strip().rstrip("?!.,").strip()
+    text = re.sub(r"^(?:dany[, ]+)?(?:por favor[, ]+)?(?:pode |quero )?", "", text, flags=re.I)
+    text = re.sub(r",? por favor$", "", text, flags=re.I)
+    show = r"(?:mostre|mostrar|mostra|exiba|ver|consulte|consultar)"
+    queries = {
+        "listar": rf"(?:{show}|liste|listar|lista|quais s[ãa]o|quais)(?: as)?(?: minhas)? (?:notas|anota[çc][õo]es)",
+        "verificar": r"(?:verifique|verificar|confira|checar)(?: a integridade do| o)?(?: meu)? caderno",
+        "indicadores": rf"{show}(?: os)? indicadores(?: de corre[çc][õo]es)?",
+        "catalogo": rf"{show}(?: o)? cat[áa]logo(?: de corre[çc][õo]es)?(?: (?:da |por )?CWE[ -]?([1-9][0-9]*))?",
+        "historico": rf"{show}(?: o)? hist[óo]rico da nota (.+)",
+        "ler": rf"(?:{show}|ler|leia|abra)(?: a)? nota (.+)",
+    }
+    for action, pattern in queries.items():
+        match = re.fullmatch(pattern, text, re.I)
+        if not match:
+            continue
+        if action in ("historico", "ler"):
+            return [action, "--", match[1].strip().strip('"“”')]
+        if action == "catalogo" and match[1]:
+            return [action, "--cwe", "CWE-" + match[1]]
+        return [action]
+    raise ValueError('Pedido não reconhecido. Tente "liste minhas notas" ou "mostre a nota Banco".')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -225,7 +259,18 @@ def main():
             command.add_argument("--version", type=int, required=action != "ler")
         if action in ("salvar", "restaurar"):
             command.add_argument("--base", type=int, help="Versão esperada, 0 para criar")
-    args = parser.parse_args()
+    commands.add_parser("perguntar", help="Consultar o caderno em português").add_argument(
+        "pedido", nargs="*")
+    argv = sys.argv[1:]
+    if len(argv) == 1 and " " in argv[0] and not argv[0].startswith("-"):
+        argv.insert(0, "perguntar")
+    args = parser.parse_args(argv)
+    if args.action == "perguntar":
+        try:
+            pedido = " ".join(args.pedido) if args.pedido else input("Pedido: ")
+            args = parser.parse_args(consulta(pedido))
+        except (ValueError, EOFError) as exc:
+            parser.error(str(exc) or "Informe um pedido")
     if args.action == "modelo-indicador":
         print(json.dumps(remediation.EXAMPLE, indent=2))
         return

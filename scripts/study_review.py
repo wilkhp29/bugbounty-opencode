@@ -61,6 +61,14 @@ def strict_json(raw):
     return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
 
 
+class ModelMismatch(ValueError):
+    pass
+
+
+def model_key(name):
+    return (name or "").strip().casefold().removesuffix(":latest")
+
+
 def ask(model, text):
     conn = HTTPConnection("127.0.0.1", 11434, timeout=30)
     try:
@@ -76,6 +84,12 @@ def ask(model, text):
         data = strict_json(raw)
         if not isinstance(data, dict) or data.get("done") is not True or data.get("done_reason") == "length":
             raise ValueError("Geração incompleta")
+        reported = data.get("model")
+        if reported is not None and (not isinstance(reported, str) or model_key(reported) != model_key(model)):
+            raise ModelMismatch
+        tokens = data.get("prompt_eval_count")
+        if tokens is not None and (type(tokens) is not int or not 0 <= tokens <= 2048 - 128):
+            raise ValueError("Contexto de estudo excedido")
         return strict_json(data["response"])
     finally:
         conn.close()
@@ -114,7 +128,7 @@ def audit(index, case, answers, metrics):
 
 
 def distinct_models(models):
-    names = {(m or "").strip().casefold().removesuffix(":latest") for m in models}
+    names = {model_key(m) for m in models}
     return len(models) == len(names) == 2 and "" not in names
 
 
@@ -133,16 +147,22 @@ def evaluate(models, generate=ask, history=None, run=None, hourly=None):
         metrics = []
         for role, model, text in zip(ROLES, models, tasks[index-1], strict=True):
             start = time.monotonic()
+            failure = None
             try:
                 answers.append(grade(case, generate(model, text)))
+            except ModelMismatch:
+                answers.append(None)
+                failure = "modelo_divergente"
             except (HTTPException, OSError):
                 answers.append(None)
-                if history:
-                    paused = index
+                failure = "transporte"
             except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
                 answers.append(None)
+                failure = "resposta_invalida"
+            if history and failure:
+                paused = index
             answer = answers[-1]
-            metrics.append(dict(papel=role, ms=(time.monotonic()-start)*1000,
+            metrics.append(dict(papel=role, falha=failure, ms=(time.monotonic()-start)*1000,
                                 ok=bool(answer and answer[1]), erro=answer[2] if answer else None))
             if paused:
                 break
@@ -158,7 +178,10 @@ def evaluate(models, generate=ask, history=None, run=None, hourly=None):
         rows.extend(metrics)
     elapsed = [r["ms"] for r in rows]
     scores = [r["erro"] for r in rows if r["erro"] is not None]
+    complete = len(results) == len(CASES) and len(scores) == 2 * len(CASES)
     return dict(itens=results, retomar_item=paused, concluidas=len(results),
+                estado="pausado" if paused else "completo" if complete else "incompleto",
+                pausa=metrics[-1] if paused else None,
                 pendencias=[r["item"] for r in results if not r["correto"]],
                 acertos_conjuntos=sum(r["correto"] for r in results),
                 total=len(results), chamadas_validas=len(scores),
